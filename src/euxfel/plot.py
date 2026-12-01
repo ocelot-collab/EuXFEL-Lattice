@@ -4,6 +4,7 @@ import polars as pl
 from latdraw.convert import from_ocelot
 from latdraw.lattice import Beamline
 from latdraw.plot import s_label, subplots_with_lattices
+from ocelot.cpbd.elements import Marker, SRot, YRot
 from ocelot.cpbd.magnetic_lattice import MagneticLattice
 from ocelot.cpbd.track import twiss
 
@@ -12,6 +13,14 @@ from euxfel.complist import ComponentList
 from euxfel.complist_draw import draw_to_target
 
 from . import sequences
+
+
+def optics_layout(lattice: MagneticLattice) -> Beamline:
+    """Represent survey rotations as named markers in the 1D optics diagram."""
+    return from_ocelot(
+        Marker(eid=element.id) if isinstance(element, (SRot, YRot)) else element
+        for element in lattice.sequence
+    )
 
 
 def plot_cathode_to_target(
@@ -26,7 +35,9 @@ def plot_cathode_to_target(
 
     title = f"Cathode to {target.upper()} Optics"
 
-    fig, (_, ax1, ax2, ax3) = latdraw.plot.three_axes_figure(sequence, title=title)
+    fig, (_, ax1, ax2, ax3) = latdraw.plot.three_axes_figure(
+        optics_layout(mlat), title=title
+    )
 
     ax1.plot(optics_df["s"], optics_df["beta_x"], label=r"$\beta_x$")
     ax1.plot(optics_df["s"], optics_df["beta_y"], label=r"$\beta_y$")
@@ -64,7 +75,7 @@ def compare_cathode_to_target(
     optics_df = pl.from_pandas(optics_df)
 
     fig, (mx1, mx2, ax1, ax2, ax3) = subplots_with_lattices(
-        [Beamline([]), from_ocelot(sequence), None, None, None]
+        [Beamline([]), optics_layout(mlat), None, None, None]
     )
     draw_to_target(mx1, complist, f"I1to{target}")
     mx1.spines["left"].set_visible(False)
@@ -140,7 +151,7 @@ def plot_subsequence(name: str) -> plt.Figure:
     optics_df = pl.from_pandas(optics_df)  # type: ignore
 
     fig, (mx, ax1, ax2, ax3) = latdraw.plot.subplots_with_lattices(
-        [from_ocelot(sequence), None, None, None], s_offset=twiss0.s
+        [optics_layout(mlat), None, None, None], s_offset=twiss0.s
     )
 
     ax1.plot(optics_df["s"], optics_df["beta_x"], label=r"$x$")

@@ -158,6 +158,19 @@ sections:
     start_marker_name1: STSEC.2025.T1
     stop_marker_name1: ENSEC.2197.T1
     new_elements:
+      # MAD-8 RotSystemTD1 at the entrance of the first untilted septum.
+      ROT.Z1.T1:
+        type: SRot
+        angle: -0.00440392786446921
+        position: { reference: MBZ.2030a.T1, adjacent: before }
+      ROT.Y.T1:
+        type: YRot
+        angle: 9.27121409529346e-08
+        position: { reference: MBZ.2030a.T1, adjacent: before }
+      ROT.Z2.T1:
+        type: SRot
+        angle: 0.00441369699554469
+        position: { reference: MBZ.2030a.T1, adjacent: before }
       QK.2027.TL:
         position: { reference: MBZ.2025d.T1, delta_s: 0.472401 }
         type: SlicedElement
@@ -179,6 +192,11 @@ sections:
     sheet: I1toT5D
     start_marker_name1: STSEC.2197.SA2
     stop_marker_name1: ENSEC.2473.SA2
+    new_elements:
+      ROT.Y.SA2:
+        type: YRot
+        angle: -2.365095999996847e-06
+        position: { reference: STSEC.2197.SA2, adjacent: after }
 
   T3:
     sheet: I1toT5D

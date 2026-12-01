@@ -10,19 +10,20 @@ from ocelot.cpbd.elements import (
     SBend,
     Undulator,
     Vcor,
+    YRot,
 )
 
 twiss0 = Twiss()
 twiss0.E = 14.0000000004506
-twiss0.alpha_x = 1.2509875229615504
-twiss0.alpha_y = -0.8261963931928479
-twiss0.beta_x = 39.651100517204775
-twiss0.beta_y = 25.951946797806706
-twiss0.Dx = 4.212204628110794e-06
-twiss0.Dy = 4.067259042224402e-06
-twiss0.s = 2174.808421000021
+twiss0.alpha_x = 1.2498244331003054
+twiss0.alpha_y = -0.8262035771782944
+twiss0.beta_x = 39.58641112688215
+twiss0.beta_y = 25.952182868631898
+twiss0.Dy = 1.7991793910944304e-06
+twiss0.s = 2174.8084210000206
 
 
+# fmt: off
 # Drifts:
 d_0 = Drift(l=0.2927199999999175, eid="D_0")
 d_1 = Drift(l=2.597780000000057, eid="D_1")
@@ -856,9 +857,14 @@ enucell_2473_sa2 = Marker(eid="ENUCELL.2473.SA2")
 ensub_2473_sa2 = Marker(eid="ENSUB.2473.SA2")
 ensec_2473_sa2 = Marker(eid="ENSEC.2473.SA2")
 
+# YRots:
+rot_y_sa2 = YRot(angle=-2.365095999996847e-06, eid="ROT.Y.SA2")
+# fmt: on
+
 # Sequence:
 cell = (
     stsec_2197_sa2,
+    rot_y_sa2,
     d_0,
     match_2197_sa2,
     stucell_2197_sa2,

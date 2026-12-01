@@ -347,6 +347,50 @@ class LongListConverter:
         self.rowedits: RowEdits = rowedits or RowEdits()
         self.targets = targets or {}
         self.drift_counter = 0
+        # NAME1 -> (entry S, exit S), rebuilt per section by convert_section.
+        self.bend_extents: dict[str, tuple[float, float]] = {}
+
+    def _bend_extents_from_markers(
+        self, df: pl.DataFrame
+    ) -> dict[str, tuple[float, float]]:
+        """Map each bending magnet's NAME1 to its (entry S, exit S).
+
+        For a bracketed SBEN or RBEN, the difference in S between BENDIN
+        and BENDOUT is the arc length. The magnet row can give a chord or
+        projected length, and its S is rounded independently of the faces.
+        Read the unfiltered rows so the markers are available even if the
+        configuration excludes them from the generated sequence.
+        """
+        extents: dict[str, tuple[float, float]] = {}
+        start_s: float | None = None
+        bend_name: str | None = None
+        for row in df.select(["NAME1", "CLASS", "S"]).iter_rows(named=True):
+            cls = row["CLASS"]
+            if cls == "BENDIN":
+                start_s, bend_name = row["S"], None
+            elif cls == "BENDOUT":
+                if start_s is not None and bend_name is not None:
+                    extents[bend_name] = (start_s, row["S"])
+                start_s, bend_name = None, None
+            elif start_s is not None and cls in ("SBEN", "RBEN"):
+                bend_name = row["NAME1"]
+        return extents
+
+    def _bend_arc_or(self, name1: str, length: float) -> float:
+        """Arc length from the BENDIN/BENDOUT markers, else the LENGTH column."""
+        extent = self.bend_extents.get(name1)
+        return length if extent is None else extent[1] - extent[0]
+
+    def _element_start_s(self, row: dict[str, Any], oelement: OpticElement) -> float:
+        """Global s at which an element begins.
+
+        Bends are positioned by their BENDIN marker rather than by centring
+        them on their own S, which is rounded independently of the markers.
+        """
+        extent = self.bend_extents.get(row["NAME1"])
+        if extent is not None:
+            return extent[0]
+        return row["S"] - oelement.l * 0.5
 
     def convert_sections(
         self, sections: list[SubsequenceModule]
@@ -503,8 +547,25 @@ class LongListConverter:
             ["NAME1", "S", "LENGTH", "GROUP", "CLASS", "TYPE"]
         )
 
-        starts = (df["S"] - df["LENGTH"] * 0.5).to_numpy()
-        stops = (df["S"] + df["LENGTH"] * 0.5).to_numpy()
+        # Bends occupy their arc, which is longer than LENGTH, so their extents
+        # must be measured with the arc or markers lying just inside a magnet
+        # survive here and later force a negative drift.
+        starts = (
+            df["NAME1"]
+            .replace_strict(
+                {n: a for n, (a, _) in self.bend_extents.items()}, default=None
+            )
+            .fill_null(df["S"] - df["LENGTH"] * 0.5)
+            .to_numpy()
+        )
+        stops = (
+            df["NAME1"]
+            .replace_strict(
+                {n: b for n, (_, b) in self.bend_extents.items()}, default=None
+            )
+            .fill_null(df["S"] + df["LENGTH"] * 0.5)
+            .to_numpy()
+        )
 
         bad_name1s: list[str] = []
         for row in thin.iter_rows(named=True):
@@ -552,7 +613,7 @@ class LongListConverter:
              correct downstream geometry/length context).
            - Apply per-section overrides in `pysec.extras` (with special handling for
              undulator length updates when `nperiods` or `lperiod` changes).
-           - Compute each element's start position in global s as `S - 0.5*l`.
+           - Use the entrance marker for bracketed bends and `S - 0.5*l` otherwise.
            - Build an expanded sequence from the current element up to the next
              element via `_expand_from_this_element_to_next`, inserting drifts and any
              configured external elements.
@@ -608,6 +669,9 @@ class LongListConverter:
         _raise_if_row_is_not_marker(df[idx_start])
         _raise_if_row_is_not_marker(df[idx_stop])
 
+        # Must be read before _filter_bad_rows drops the BEND* markers.
+        self.bend_extents = self._bend_extents_from_markers(section_df)
+
         start = section_df[0]
         twiss0 = Twiss(
             beta_x=start["BETX"].item(),
@@ -659,8 +723,8 @@ class LongListConverter:
             # be because the longlist includes no drifts, so figuring
             # out the structure of the lattice only using lengths is
             # not possible.
-            oelement_here_start_s = row_here["S"] - oelement_here.l * 0.5
-            oelement_there_start_s = row_there["S"] - oelement_there.l * 0.5
+            oelement_here_start_s = self._element_start_s(row_here, oelement_here)
+            oelement_there_start_s = self._element_start_s(row_there, oelement_there)
 
             oelement_here_until_next_element = self._expand_from_this_element_to_next(
                 oelement_here,
@@ -1009,7 +1073,7 @@ class LongListConverter:
 
         Common parameters are taken from the row:
         - NAME1 → `eid`
-        - LENGTH → `l`
+        - LENGTH → `l`, using the marker-defined arc for bracketed bends
         - TILT (if non-zero) → `tilt`
 
         Strength handling:
@@ -1041,12 +1105,11 @@ class LongListConverter:
         """
         common_kw = {
             "eid": row["NAME1"],
-            "l": row["LENGTH"],
+            "l": self._bend_arc_or(row["NAME1"], row["LENGTH"]),
         }
 
         if row["TILT"] != 0.0:
             common_kw["tilt"] = row["TILT"]
-        common_kw["l"] = row["LENGTH"]
 
         assert row["GROUP"] in {"RAMPKICK", "MAGNET", "FASTKICK", "FBKICK"}, row[
             "GROUP"
@@ -1112,7 +1175,9 @@ class LongListConverter:
         UnknownLongListElement
             If the PMAGNET CLASS is not recognised.
         """
-        common_kw = dict(eid=row["NAME1"], l=row["LENGTH"])
+        common_kw = dict(
+            eid=row["NAME1"], l=self._bend_arc_or(row["NAME1"], row["LENGTH"])
+        )
         if row["CLASS"] == "RBEN":
             ele = elements.RBend(
                 angle=row["STRENGTH"], e1=row["E1/LAG"], e2=row["E2/FREQ"], **common_kw
@@ -1417,20 +1482,20 @@ def _parse_new_elements_dict(dconf: dict[str, dict[str, Any]]) -> dict[str, Plac
     for name, properties in dconf.items():
         etype = properties["type"]
         if etype == "SlicedElement":
-            elements = {}
+            slices = {}
             for slice_name, element_slice_def in properties["elements"].items():
-                element_slice = _dict_to_element(slice_name, element_slice_def)
-                elements[slice_name] = element_slice
+                slices[slice_name] = _dict_to_element(
+                    slice_name, element_slice_def.copy()
+                )
 
-            assert name not in new_elements
             element = SlicedElement(
-                elements=elements, expression=properties["expression"], eid=name
+                elements=slices, expression=properties["expression"], eid=name
             )
-            placement = _parse_element_placement(element, properties["position"])
-            new_elements[name] = placement
+        elif etype in ("SRot", "YRot"):
+            element = getattr(elements, etype)(angle=properties["angle"], eid=name)
         else:
-            # I could add the rest relatively easily, but not necessary atm.
-            raise ValueError("Unsupported element type, %s", etype)
+            raise MalformedConversionConfig(f"Unsupported element type: {etype}")
+        new_elements[name] = _parse_element_placement(element, properties["position"])
     return new_elements
 
 
@@ -1487,10 +1552,7 @@ def _parse_config_dict(dconf: dict) -> list[SubsequenceModule]:
         except KeyError:
             new_markers = {}
 
-        try:
-            new_elements = _parse_new_elements_dict(info["new_elements"])
-        except KeyError:
-            new_elements = {}
+        new_elements = _parse_new_elements_dict(info.get("new_elements", {}))
 
         try:
             matching_request = _parse_matching_dict(info["matching"])

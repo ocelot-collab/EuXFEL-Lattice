@@ -1,3 +1,6 @@
+import ast
+from importlib.resources import files
+
 import pytest
 from euxfel.sequences import (
     I1D_SUBSEQUENCES,
@@ -7,6 +10,7 @@ from euxfel.sequences import (
     T4D_SUBSEQUENCES,
     T5D_SUBSEQUENCES,
     TARGET_NAMES,
+    cathode_to_t5d,
 )
 from euxfel import subsequences
 from ocelot.cpbd.optics import twiss as calc_twiss
@@ -21,6 +25,30 @@ ALL_TARGETS_SUBSEQUENCES = [
     T4D_SUBSEQUENCES,
     T5D_SUBSEQUENCES,
 ]
+
+SUBSEQUENCE_MODULE_PATHS = sorted(
+    (
+        p
+        for p in files("euxfel.subsequences").iterdir()
+        if p.name.endswith(".py") and p.name != "__init__.py"
+    ),
+    key=lambda p: p.name,
+)
+
+
+@pytest.mark.parametrize(
+    ("eid", "entrance", "exit_s"),
+    [
+        ("BL.50I.I1", 26.983357, 27.183688),  # Bracketed sector bend
+        ("KL.1998.TL", 1974.965701, 1975.895701),  # Bracketed rectangular bend
+        ("BSECI.64.I1", 41.229005, 41.629005),  # Unbracketed rectangular bend
+    ],
+)
+def test_dipole_faces_match_january_longlist(eid, entrance, exit_s):
+    index = next(i for i, element in enumerate(cathode_to_t5d) if element.id == eid)
+    start = sum(element.l for element in cathode_to_t5d[:index])
+    assert start == pytest.approx(entrance, rel=0, abs=1e-9)
+    assert start + cathode_to_t5d[index].l == pytest.approx(exit_s, rel=0, abs=1e-9)
 
 
 @pytest.mark.parametrize(
@@ -65,3 +93,33 @@ def test_subsequences_linear_optics(target_subsequences: list[str]) -> None:
         assert twiss_end.Dxp == pytest.approx(twiss_next.Dxp, abs=atol_dispersion)
         assert twiss_end.Dyp == pytest.approx(twiss_next.Dyp, abs=atol_dispersion)
         assert twiss_end.s == twiss_next.s
+
+
+@pytest.mark.parametrize("module_path", SUBSEQUENCE_MODULE_PATHS, ids=lambda p: p.name)
+def test_one_element_definition_per_line(module_path) -> None:
+    """Every generated element definition must occupy exactly one line.
+
+    `PythonSubsequenceWriter.elements_to_string` brackets the element block in
+    `# fmt: off` / `# fmt: on` precisely so `ruff format` cannot wrap the longest
+    definitions.  This fails if those markers are lost or moved.
+    """
+    tree = ast.parse(module_path.read_text(), filename=module_path.name)
+
+    offenders = []
+    for node in tree.body:
+        # Element definitions are `name = ElementClass(...)`; this also covers
+        # `twiss0 = Twiss()` (one line, passes).  Excluded by construction:
+        # `cell = (...)` is Assign+Tuple, and the SlicedElement expression
+        # `qk_1982_tl = (...) * 10` is Assign+BinOp -- neither is a single
+        # element definition.
+        if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+            continue
+        if node.end_lineno != node.lineno:
+            offenders.append((node.lineno, ast.unparse(node).splitlines()[0]))
+
+    assert not offenders, (
+        f"{module_path.name}: {len(offenders)} element definition(s) span multiple "
+        f"lines -- the `# fmt: off` guard in "
+        f"PythonSubsequenceWriter.elements_to_string has been lost. "
+        f"First few: {offenders[:5]}"
+    )

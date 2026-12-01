@@ -5,13 +5,14 @@ from ocelot.cpbd.elements import Drift, Hcor, Marker, Monitor, Quadrupole, RBend
 
 twiss0 = Twiss()
 twiss0.E = 14.0000000004506
-twiss0.alpha_x = -2.172286406711317
-twiss0.alpha_y = 0.6889669238136946
-twiss0.beta_x = 42.3856125761847
-twiss0.beta_y = 10.943857322503927
-twiss0.s = 1957.1856990000013
+twiss0.alpha_x = -2.1712558193730738
+twiss0.alpha_y = 0.6889692560430235
+twiss0.beta_x = 42.40098969963342
+twiss0.beta_y = 10.94378883028216
+twiss0.s = 1957.1856990000008
 
 
+# fmt: off
 # Drifts:
 d_0 = Drift(l=1.4724009999999907, eid="D_0")
 d_1 = Drift(l=13.047400999999823, eid="D_1")
@@ -84,6 +85,7 @@ tora_2011_tl = Marker(eid="TORA.2011.TL")
 vcst40t98_2014_tl = Marker(eid="VCST40T98.2014.TL")
 otre_2023_tl = Marker(eid="OTRE.2023.TL")
 ensub_2025_tl = Marker(eid="ENSUB.2025.TL")
+# fmt: on
 
 # Sequence:
 cell = (
