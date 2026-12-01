@@ -15,7 +15,7 @@ class ComponentList:
     def _lazy_load_sheet(self, sheet_name: str) -> None:
         self._comp_list.seek(0)
         df = pl.read_excel(
-            self._comp_list, sheet_name=sheet_name, read_csv_options={"skip_rows": 1}
+            self._comp_list, sheet_name=sheet_name, read_options={"skip_rows": 1}
         )
         self._sheets[sheet_name] = df
 

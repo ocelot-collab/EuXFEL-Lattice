@@ -23,6 +23,12 @@ $ euxfel convert
 This will run, and the output will automatically be written to
 `src/euxfel/subsequences/`.
 
+For dipoles bracketed by `BENDIN` and `BENDOUT`, the converter starts the
+magnet at the entrance marker and sets its arc length to the difference
+between the two markers’ `S` coordinates. It uses those same faces to
+calculate the neighboring drift lengths. For a dipole without a complete
+marker pair, it uses the magnet row’s `S` and `LENGTH`.
+
 
 ## Changing OCELOT Lattice Versions
 
@@ -227,5 +233,18 @@ sections:
 newly inserted element.  Otherwise it will most likely fail and it will fail mysteriously, most
 likely with cryptic complains about negative drift lengths!  I never added special checks on this.
 
-Currently no other element types besides the `SlicedElement` may be
-inserted into the lattice at conversion time.
+The `new_elements` block also accepts Ocelot's zero-length `SRot` and
+`YRot` survey elements. Give the rotation angle in radians and specify
+its position relative to a named element. Rotations at the same anchor
+are applied in YAML order. On the SASE2 branch, the three rotations
+before the entrance marker `MBZ.2030a.T1` of dipole `BZ.2030.T1`
+and the one after `STSEC.2197.SA2` reproduce the
+MAD-8 survey frame. Their particle transfer maps are the identity.
+
+```yaml
+new_elements:
+  ROT.Y.SA2:
+    type: YRot
+    angle: -2.365095999996847e-06
+    position: { reference: STSEC.2197.SA2, adjacent: after }
+```

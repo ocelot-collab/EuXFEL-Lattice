@@ -19,7 +19,7 @@ dependencies = [
     "pyarrow>=22.0.0",
     "pyyaml>=6.0.3",
     "xlrd>=2.0.2",
-    "ocelot-collab",
+    "ocelot-collab @ git+https://github.com/ocelot-collab/ocelot.git@16c81ae8e145a6920a7eec3d9bb99974f08dbd3f",
     "ruff>=0.15.1",
     "numba>=0.63.1",
     "pyfftw>=0.15.1",
@@ -48,10 +48,6 @@ docs = [
     "mkdocs>=1.6.1",
     "mkdocs-material>=9.7.1",
 ]
-
-[tool.uv.sources]
-ocelot-collab = { git = "https://github.com/ocelot-collab/ocelot.git", rev = "cadf5d69284416c099088b6fec22e8f1d604ad19" }
-
 
 [tool.pytest.ini_options]
 minversion = "8.0"
