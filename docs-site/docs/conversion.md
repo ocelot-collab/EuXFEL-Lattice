@@ -175,11 +175,12 @@ sections:
 #### Rematching at Conversion Time
 
 
-Finally, due to the focusing from the undulator, when the undulator is
-closed, the matching from the cathode will now be wrong.  We need to
-rematch whilst converting to calculate the correct quadrupole
-strengths.  The snippet below states to rematch at the given market
-with respect to the reference optics, using hte listed quadrupoles.
+Closing the laser heater undulator changes the injector focusing. The
+section-level `matching` block uses Ocelot’s `MatchProblem` to fit the
+horizontal and vertical beta and alpha at `MATCH.52.I1` and check its energy.
+The five listed quadrupoles control four transverse conditions. Starting
+from their longlist gradients and using the simplex solver in beamline order
+reproduces the historical injector settings.
 
 ```yaml
 sections:
@@ -195,43 +196,29 @@ sections:
         - QI.50.I1
 ```
 
+The top-level `extraction_matching` block uses Ocelot’s `MatchProblem`.
+It tracks the incoming Twiss parameters from the start of the configured
+route, varies one strength per listed quadrupole supply, and writes the
+matched strengths and propagated section optics into the generated modules.
+
+On the T5D route, the fit closes horizontal and vertical dispersion and
+their slopes at `ENSUB.2097.T1`, matches the four transverse Twiss parameters
+at `MATCH.2197.SA2`, and preserves the sliced arc’s `R56` from
+`STSUB.1997.TL` to `ENSUB.2097.T1`. On the TLD route, the fit matches both
+planes at `VCST40T98Y.2085.TLD`. A column name in the YAML reads the target
+from that marker’s longlist row. A number supplies the target directly.
+The TLD dispersion targets use full-precision values from the MAD-8 Twiss
+tape because the longlist rounds them to zero.
+
 #### Inserting Additional Elements
 
-The so-called XY-quadrupoles are not in the component list, but they
-are needed in order to get the correct optics.  For example for the TL
-section, the XY-quadrupole is approximated with 190 slices of a
-horizontal combined function magnet and 10 slices of a vertical
-combined function magnet, interleaved with each other.  The position
-is set with reference to the previous dipole, set to start 0.4724m
-past the *end* of BZ.1980.TLD.
-
-```
-sections:
-  [...]
-  Tl2TLD:
-    [...]
-    new_elements:
-      QK.1982.TL:
-        position: { reference: MBZ.1980d.TLD, s: 0.4724 }
-        type: SlicedElement
-        expression: "(19 * [xslice1982] + [yslice1982]) * 10"
-        elements:
-          xslice1982:
-            type: RBend
-            l: 0.005276
-            angle: 1.180477777265855e-05
-            k1: 0.090359600075815
-          yslice1982:
-            type: RBend
-            l: 0.005276
-            angle: -7.780804909999998e-05
-            k1: -0.090359600075815
-            tilt: 1.570796327
-```
-
-⚠️ **Warning:** the named refrence element *must* have no other elements between it and the
-newly inserted element.  Otherwise it will most likely fail and it will fail mysteriously, most
-likely with cryptic complains about negative drift lengths!  I never added special checks on this.
+On the extracted trajectories through `QK.2027.TL` and `QK.1982.TL`, the
+converter fits a single `XYQuadrupole` to the exit geometry of the MAD-8
+slice stack specified under `new_elements`. It keeps the magnetic length
+and gradient fixed. The resulting entrance offsets and direction parameters
+are effective survey fits. For example, on TLD the native quadrupole begins
+0.4724 m downstream of the exit marker `MBZ.1980d.TLD`. The output lattice
+contains the fitted native element and can be imported directly for tracking.
 
 The `new_elements` block also accepts Ocelot's zero-length `SRot` and
 `YRot` survey elements. Give the rotation angle in radians and specify

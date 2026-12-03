@@ -5,7 +5,7 @@ component_list: component_list_2024.07.04.xls
 
 
 writer:
-  write_types_power_supplies: ["Quadrupole", "Sextupole", "Octupole", "Cavity", "RBend", "SBend"]
+  write_types_power_supplies: ["Quadrupole", "XYQuadrupole", "Sextupole", "Octupole", "Cavity", "RBend", "SBend"]
 
 rows:
   skip:
@@ -25,6 +25,40 @@ rows:
       CBY: { LENGTH: 0.0 }
     CLASS: {}
     GROUP: {}
+
+# Paths used to track the incoming optics and propagate them after each extraction match.
+targets:
+  tld: ["i1", "l1", "l2", "l3", "cl", "tl2tld"]
+  t5d: ["i1", "l1", "l2", "l3", "cl", "tl2", "tl34_sa2", "t1", "sase2", "t3", "t5", "t5d"]
+
+# Extraction optics from the component-list columns and full-precision design references.
+extraction_matching:
+  t5d:
+    sheet: I1toT5D
+    start: STSUB.1997.TL   # Upstream of the extraction kickers
+    end: MATCH.2197.SA2
+    quadrupole_supplies: [QF.1.T1, QF.3.T1, QF.4.T1, QF.5.T1, QF.6.T1, QF.7.T1, QF.8.T1, QF.9.T1, QF.10.T1]
+    twiss:
+      ENSUB.2097.T1: {Dx: DX, Dxp: DPX, Dy: DY, Dyp: DPY}
+      MATCH.2197.SA2: {beta_x: BETX, alpha_x: ALFX, beta_y: BETY, alpha_y: ALFY}
+    # First-order R56 [m] of the original sliced extraction at 14 GeV.
+    r56: {end: ENSUB.2097.T1, value: -2.04713134372e-6}
+  tld:
+    sheet: I1toTLD
+    start: STSUB.1940.TL
+    end: VCST40T98Y.2085.TLD
+    quadrupole_supplies: [QF.1.TLD, QF.2.TLD, QF.3.TLD, QF.4.TLD, QF.5.TLD, QF.6.TLD, QF.7.TLD, QF.8.TLD, QF.9.TLD]
+    twiss:
+      VCST40T98Y.2085.TLD:
+        # TWISS_TLD, 2026-01-22. The longlist rounds these four values to zero.
+        Dx: 3.516540558e-5
+        Dxp: -7.599144583e-7
+        Dy: -1.776026914e-5
+        Dyp: -2.588583587e-7
+        beta_x: BETX
+        alpha_x: ALFX
+        beta_y: BETY
+        alpha_y: ALFY
 
 sections:
   I1:
@@ -114,20 +148,27 @@ sections:
     new_elements:
       QK.1982.TL:
         position: { reference: MBZ.1980d.TLD, delta_s: 0.4724 }
-        type: SlicedElement
-        expression: "(19 * [xslice1982] + [yslice1982]) * 10"
-        elements:
-          xslice1982:
-            type: RBend
-            l: 0.005276
-            angle: 1.180477777265855e-05
-            k1: 0.090359600075815
-          yslice1982:
-            type: RBend
-            l: 0.005276
-            angle: -7.780804909999998e-05
-            k1: -0.090359600075815
-            tilt: 1.570796327
+        type: XYQuadrupole
+        l: 1.0552
+        k1: 0.090359600075815
+        tilt: -2.8042126566920068e-06
+        ps_id: QK.1.TL
+        # MAD-8 entrance survey estimate, in metres and transverse direction cosines.
+        survey_seed: { x_offs: 0.02270448, y_offs: 0.00521987, x_angle: 0.00224291, y_angle: 0.00536791 }
+        reference_slices:
+          expression: "(19 * [xslice1982] + [yslice1982]) * 10"
+          elements:
+            xslice1982:
+              type: RBend
+              l: 0.005276
+              angle: 1.180477777265855e-05
+              k1: 0.090359600075815
+            yslice1982:
+              type: RBend
+              l: 0.005276
+              angle: -7.780804909999998e-05
+              k1: -0.090359600075815
+              tilt: 1.570796327
 
   TL2:
     sheet: I1toT5D
@@ -161,20 +202,26 @@ sections:
         position: { reference: MBZ.2030a.T1, adjacent: before }
       QK.2027.TL:
         position: { reference: MBZ.2025d.T1, delta_s: 0.472401 }
-        type: SlicedElement
-        expression: "(19 * [yslice2027] + [xslice2027]) * 10"
-        elements:
-          xslice2027:
-            type: RBend
-            l: 0.005276
-            angle: -7.791933105545399e-05
-            k1: -0.090359600075815
-          yslice2027:
-            type: RBend
-            l: 0.005276
-            angle: 1.181521439452105e-05
-            k1: 0.090359600075815
-            tilt: 1.570796327
+        type: XYQuadrupole
+        l: 1.0552
+        k1: -0.090359600075815
+        ps_id: QK.2.TL
+        # MAD-8 entrance survey estimate, in metres and transverse direction cosines.
+        survey_seed: { x_offs: 0.00522721, y_offs: 0.02272510, x_angle: 0.00537546, y_angle: 0.00224490 }
+        reference_slices:
+          expression: "(19 * [yslice2027] + [xslice2027]) * 10"
+          elements:
+            xslice2027:
+              type: RBend
+              l: 0.005276
+              angle: -7.791933105545399e-05
+              k1: -0.090359600075815
+            yslice2027:
+              type: RBend
+              l: 0.005276
+              angle: 1.181521439452105e-05
+              k1: 0.090359600075815
+              tilt: 1.570796327
 
   SASE2:
     sheet: I1toT5D

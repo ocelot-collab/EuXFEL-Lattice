@@ -1,8 +1,13 @@
 import ast
 import operator
+from math import fsum, isclose
 
+import numpy as np
+from ocelot import MagneticLattice, XYQuadrupole
 from ocelot.cpbd.elements.element import Element
 from ocelot.cpbd.elements.optic_element import OpticElement
+from scipy.linalg import null_space
+from scipy.spatial.transform import Rotation
 
 ALLOWED_BINOPS = {
     ast.Add: operator.add,
@@ -81,3 +86,63 @@ class SlicedElement:
 
     def __iter__(self):
         return iter(self.expand())
+
+
+def fit_xyquadrupole(
+    reference: SlicedElement,
+    length: float,
+    k1: float,
+    survey_seed: dict[str, float],
+    tilt: float = 0.0,
+) -> XYQuadrupole:
+    """Fit the entrance offsets and direction cosines at fixed length, gradient and roll.
+
+    Preserve all three exit-frame rotations of the MAD-8 slices and minimize
+    the transverse exit displacement in the common entrance frame.
+    """
+    slices = reference.expand()
+    if not isclose(fsum(e.l for e in slices), length, abs_tol=1e-12, rel_tol=0):
+        raise ValueError(f"{reference.id}: length differs from the reference slices")
+    _, survey = MagneticLattice(slices).survey()
+    exit_position, exit_frame = survey[-1]["r_end"], survey[-1]["W"]
+    names = ("x_offs", "y_offs", "x_angle", "y_angle")
+    parameters = np.array([survey_seed[name] for name in names], dtype=float)
+
+    def quadrupole(values):
+        return XYQuadrupole(
+            l=length, k1=k1, tilt=tilt, eid=reference.id, **dict(zip(names, values))
+        )
+
+    def residual(values):
+        position, frame, *_ = quadrupole(values).get_transfer_geometry()
+        rotation = Rotation.from_matrix(exit_frame.T @ frame).as_rotvec()
+        return np.r_[position[:2] - exit_position[:2], rotation]
+
+    # Linearize the survey with centred 10 µm / 10 µrad parameter changes.
+    step = 1e-5
+    for _ in range(12):
+        error = residual(parameters)
+        jacobian = np.column_stack(
+            [
+                (residual(parameters + delta) - residual(parameters - delta))
+                / (2 * step)
+                for delta in step * np.eye(4)
+            ]
+        )
+        position, rotation = jacobian[:2], jacobian[2:]
+        correction = np.linalg.lstsq(rotation, -error[2:], rcond=None)[0]
+        # Only the null space of the rotation constraints may be used for position.
+        free = null_space(rotation)
+        remaining = -error[:2] - position @ correction
+        correction += free @ np.linalg.lstsq(position @ free, remaining, rcond=None)[0]
+        parameters += correction
+        if np.max(np.abs(correction)) < 1e-12:
+            break
+    else:
+        raise ValueError(f"{reference.id}: XYQuadrupole survey fit did not converge")
+
+    parameters = np.round(parameters, 14)
+    error = residual(parameters)
+    if np.linalg.norm(error[:2]) > 1e-6 or np.linalg.norm(error[2:]) > 1e-10:
+        raise ValueError(f"{reference.id}: XYQuadrupole exit survey residual {error}")
+    return quadrupole(parameters)

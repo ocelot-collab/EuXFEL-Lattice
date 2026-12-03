@@ -17,11 +17,11 @@ import yaml
 from ocelot import MagneticLattice
 from ocelot.cpbd.beam import Twiss
 from ocelot.cpbd.elements.optic_element import OpticElement
-from ocelot.cpbd.match import match
 from ocelot.cpbd.optics import twiss as calc_twiss
 
 from euxfel.complist import ComponentList
-from euxfel.slicing import SlicedElement
+from euxfel.matching import match_extraction_optics, match_section_optics
+from euxfel.slicing import SlicedElement, fit_xyquadrupole
 from euxfel.writer import PythonSubsequenceWriter
 
 DEFAULT_CONVERSION_CONFIG_PATH = str(
@@ -339,6 +339,7 @@ class LongListConverter:
         rowskips: RowFilter | None = None,
         rowedits: RowEdits | None = None,
         targets: dict[str, list[str]] | None = None,
+        extraction_matching: dict[str, dict] | None = None,
     ):
         self.clist = clist
         self.extra_properties = extra_properties if extra_properties else {}
@@ -346,6 +347,7 @@ class LongListConverter:
         self.rowskips: RowFilter = rowskips or RowFilter()
         self.rowedits: RowEdits = rowedits or RowEdits()
         self.targets = targets or {}
+        self.extraction_matching = extraction_matching or {}
         self.drift_counter = 0
         # NAME1 -> (entry S, exit S), rebuilt per section by convert_section.
         self.bend_extents: dict[str, tuple[float, float]] = {}
@@ -431,6 +433,15 @@ class LongListConverter:
                 raise ComponentListToOcelotConversionError(
                     f"Conversion failed in {section.name} in sheet {section.sheet_name}"
                 ) from e
+
+        # Match across section boundaries using the converted elements that the
+        # writer will serialize. Propagate section entrance optics after the trims.
+        for target, path in self.targets.items():
+            if target in self.extraction_matching:
+                request = self.extraction_matching[target]
+                sequence = [element for name in path for element in result[name][1]]
+                sheet = self.clist.get_sheet(request["sheet"])
+                match_extraction_optics(sequence, result[path[0]][0], sheet, request)
 
         # Now we recalculate the optics for each of the subsequences
         # so that we have the correct twiss0.  This is necessary
@@ -741,49 +752,13 @@ class LongListConverter:
         sequence.append(self.convert_mark(row_there))
 
         if pysec.matching:
-            marker_name = pysec.matching.marker_name
-            quadrupole_names = set(pysec.matching.quadrupoles)
-            df = self.clist.get_sheet(pysec.sheet_name)
-            first_row = self.clist.get_sheet(pysec.sheet_name)[0]
-            marker_row = self.clist.get_sheet(pysec.sheet_name).filter(
-                pl.col("NAME1") == marker_name
-            )
-
-            twiss0 = Twiss(
-                beta_x=first_row["BETX"].item(),
-                beta_y=first_row["BETY"].item(),
-                alpha_x=first_row["ALFX"].item(),
-                alpha_y=first_row["ALFY"].item(),
-                E=first_row["ENERGY"].item(),
-                s=first_row["S"].item(),
-            )
-
-            marker = next(ele for ele in sequence if ele.id == marker_name)
-            quadrupoles = []
-            for element in sequence:
-                if element.id in quadrupole_names:
-                    quadrupoles.append(element)
-
-            initial_strengths = {q.id: q.k1 for q in quadrupoles}
-
-            print(f"Start matching @ {marker_name} with quads: {quadrupoles}")
-            print(f"Initial quadrupole strengths: {initial_strengths}")
-            match(
-                MagneticLattice(sequence),  # type: ignore
-                {
-                    marker: {
-                        "beta_x": marker_row["BETX"].item(),
-                        "beta_y": marker_row["BETY"].item(),
-                        "alpha_x": marker_row["ALFX"].item(),
-                        "alpha_y": marker_row["ALFY"].item(),
-                        "E": marker_row["ENERGY"].item(),
-                    }
-                },
-                quadrupoles,
+            match_section_optics(
+                sequence,
                 twiss0,
+                df,
+                pysec.matching.marker_name,
+                pysec.matching.quadrupoles,
             )
-            print(f"End matching @ {marker_name} with quads: {quadrupoles}")
-            print(f"New quadrupole strengths: { {q.id: q.k1 for q in quadrupoles} }")
 
         return twiss0, sequence
 
@@ -1405,7 +1380,11 @@ def longlist_to_ocelot(
     targets = config.get("targets", {})
 
     llcv = LongListConverter(
-        ComponentList(fpath), rowskips=rowskips, rowedits=rowedits, targets=targets
+        ComponentList(fpath),
+        rowskips=rowskips,
+        rowedits=rowedits,
+        targets=targets,
+        extraction_matching=config.get("extraction_matching"),
     )
 
     sequences = llcv.convert_sections(sections)
@@ -1482,21 +1461,31 @@ def _parse_new_elements_dict(dconf: dict[str, dict[str, Any]]) -> dict[str, Plac
     for name, properties in dconf.items():
         etype = properties["type"]
         if etype == "SlicedElement":
-            slices = {}
-            for slice_name, element_slice_def in properties["elements"].items():
-                slices[slice_name] = _dict_to_element(
-                    slice_name, element_slice_def.copy()
-                )
-
-            element = SlicedElement(
-                elements=slices, expression=properties["expression"], eid=name
+            element = _parse_slices(name, properties)
+        elif etype == "XYQuadrupole":
+            element = fit_xyquadrupole(
+                _parse_slices(name, properties["reference_slices"]),
+                length=properties["l"],
+                k1=properties["k1"],
+                tilt=properties.get("tilt", 0.0),
+                survey_seed=properties["survey_seed"],
             )
+            if "ps_id" in properties:
+                element.ps_id = properties["ps_id"]
         elif etype in ("SRot", "YRot"):
             element = getattr(elements, etype)(angle=properties["angle"], eid=name)
         else:
             raise MalformedConversionConfig(f"Unsupported element type: {etype}")
         new_elements[name] = _parse_element_placement(element, properties["position"])
     return new_elements
+
+
+def _parse_slices(name: str, properties: dict) -> SlicedElement:
+    slices = {
+        slice_name: _dict_to_element(slice_name, definition.copy())
+        for slice_name, definition in properties["elements"].items()
+    }
+    return SlicedElement(elements=slices, expression=properties["expression"], eid=name)
 
 
 def _parse_matching_dict(mconf: dict[str, str | list[str]]) -> MatchingRequest:

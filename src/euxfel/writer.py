@@ -13,6 +13,7 @@ from ocelot.cpbd.elements.optic_element import OpticElement
 DEFAULT_ELEMENT_ORDER = [
     "Drift",
     "Quadrupole",
+    "XYQuadrupole",
     "SBend",
     "RBend",
     "Bend",
