@@ -4,7 +4,7 @@ import polars as pl
 from latdraw.convert import from_ocelot
 from latdraw.lattice import Beamline
 from latdraw.plot import s_label, subplots_with_lattices
-from ocelot.cpbd.elements import Marker, SRot, YRot
+from ocelot.cpbd.elements import Marker, Quadrupole, SRot, XYQuadrupole, YRot
 from ocelot.cpbd.magnetic_lattice import MagneticLattice
 from ocelot.cpbd.track import twiss
 
@@ -16,11 +16,15 @@ from . import sequences
 
 
 def optics_layout(lattice: MagneticLattice) -> Beamline:
-    """Represent survey rotations as named markers in the 1D optics diagram."""
-    return from_ocelot(
-        Marker(eid=element.id) if isinstance(element, (SRot, YRot)) else element
-        for element in lattice.sequence
-    )
+    """Draw survey rotations as markers and off-axis quadrupoles as quadrupoles."""
+    layout = []
+    for element in lattice.sequence:
+        if isinstance(element, (SRot, YRot)):
+            element = Marker(eid=element.id)
+        elif isinstance(element, XYQuadrupole):
+            element = Quadrupole(eid=element.id, l=element.l, k1=element.k1)
+        layout.append(element)
+    return from_ocelot(layout)
 
 
 def plot_cathode_to_target(

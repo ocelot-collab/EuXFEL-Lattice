@@ -15,10 +15,10 @@ from ocelot.cpbd.elements import (
 
 twiss0 = Twiss()
 twiss0.E = 14.0000000004506
-twiss0.alpha_x = 0.6814836256965425
-twiss0.alpha_y = -2.1569606968620123
-twiss0.beta_x = 10.553299032084427
-twiss0.beta_y = 42.13881208961274
+twiss0.alpha_x = 0.6814896397638295
+twiss0.alpha_y = -2.15693367284505
+twiss0.beta_x = 10.553271415946702
+twiss0.beta_y = 42.13818364267584
 twiss0.s = 2002.1858230000012
 
 

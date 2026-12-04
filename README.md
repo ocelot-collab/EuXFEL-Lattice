@@ -56,6 +56,18 @@ a reasonable final beam distribution.  For adjustment or refinement of
 the model, please check the documentation.
 
 
+## T1 and TLD extraction surveys
+
+The converter fits the `XYQuadrupole` entrance offsets and angles for
+`QK.2027.TL` (T1) and `QK.1982.TL` (TLD) to reproduce the exit position
+and orientation of the historical MAD-8 slices. The January 2026 lattice
+reproduces the archived T5D and TLD dump positions within 1 µm.
+
+The design notes say the kicked trajectory was calculated separately and
+used to set the slice bends. Before revising the fitted parameters, trace
+that calculation and verify the beam position and direction at each magnet
+entrance relative to its magnetic axis. [Extraction design notes, p. 6](NewModel_T1_TLD_Jan2025.pdf#page=6)
+
 ## Repository structure
 * src/euxfel - the main Python package for the Ocelot lattices and so on.
 * beam_files - particle distributions

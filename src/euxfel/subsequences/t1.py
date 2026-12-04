@@ -14,24 +14,25 @@ from ocelot.cpbd.elements import (
     SRot,
     Undulator,
     Vcor,
+    XYQuadrupole,
     YRot,
 )
 
 twiss0 = Twiss()
 twiss0.E = 14.0000000004506
-twiss0.alpha_x = 0.681494054871862
-twiss0.alpha_y = -2.1569298347223844
-twiss0.beta_x = 10.553745474951631
-twiss0.beta_y = 42.13823732622515
-twiss0.Dy = -0.02749453539964204
-twiss0.Dyp = -0.0016576881426068073
+twiss0.alpha_x = 0.6815000691293579
+twiss0.alpha_y = -2.156902811485271
+twiss0.beta_x = 10.553717859902529
+twiss0.beta_y = 42.13760889052376
+twiss0.Dy = -0.027494535399643055
+twiss0.Dyp = -0.001657688142606867
 twiss0.s = 2002.1858230000018
 
 
 # fmt: off
 # Drifts:
 d_0 = Drift(l=0.47240099999999074, eid="D_0")
-d_1 = Drift(l=1.972421000000181, eid="D_1")
+d_1 = Drift(l=1.9724210000001812, eid="D_1")
 d_2 = Drift(l=0.5, eid="D_2")
 d_3 = Drift(l=0.5, eid="D_3")
 d_4 = Drift(l=4.749986000000035, eid="D_4")
@@ -117,21 +118,24 @@ d_80 = Drift(l=0.18665000000009968, eid="D_80")
 d_81 = Drift(l=0.040150000000147706, eid="D_81")
 
 # Quadrupoles:
-qf_2041_t1 = Quadrupole(l=0.5321, k1=0.3152129371001691, eid="QF.2041.T1")
+qf_2041_t1 = Quadrupole(l=0.5321, k1=0.31521234115247815, eid="QF.2041.T1")
 qf_2045_t1 = Quadrupole(l=0.5321, k1=-0.32369191230031946, eid="QF.2045.T1")
-qf_2055_t1 = Quadrupole(l=0.5321, k1=0.15454609750046983, eid="QF.2055.T1")
-qf_2063_t1 = Quadrupole(l=0.5321, k1=-0.3389276572993798, eid="QF.2063.T1")
-qf_2069_t1 = Quadrupole(l=0.5321, k1=0.282283084600639, eid="QF.2069.T1")
-qf_2083_t1 = Quadrupole(l=0.5321, k1=-0.19486095489945499, eid="QF.2083.T1")
-qf_2098_t1 = Quadrupole(l=0.5321, k1=0.1711531861999624, eid="QF.2098.T1")
-qf_2110_t1 = Quadrupole(l=0.5321, k1=-0.16747232019921066, eid="QF.2110.T1")
-qf_2124_t1 = Quadrupole(l=0.5321, k1=0.12999663750046983, eid="QF.2124.T1")
-qf_2139_t1 = Quadrupole(l=0.5321, k1=-0.12577528919939862, eid="QF.2139.T1")
+qf_2055_t1 = Quadrupole(l=0.5321, k1=0.15454963475957373, eid="QF.2055.T1")
+qf_2063_t1 = Quadrupole(l=0.5321, k1=-0.3389424369467303, eid="QF.2063.T1")
+qf_2069_t1 = Quadrupole(l=0.5321, k1=0.282286272255506, eid="QF.2069.T1")
+qf_2083_t1 = Quadrupole(l=0.5321, k1=-0.19485344352979775, eid="QF.2083.T1")
+qf_2098_t1 = Quadrupole(l=0.5321, k1=0.17115515041874552, eid="QF.2098.T1")
+qf_2110_t1 = Quadrupole(l=0.5321, k1=-0.1674857511654357, eid="QF.2110.T1")
+qf_2124_t1 = Quadrupole(l=0.5321, k1=0.12999939171939814, eid="QF.2124.T1")
+qf_2139_t1 = Quadrupole(l=0.5321, k1=-0.12577016187958787, eid="QF.2139.T1")
 qf_2153_t1 = Quadrupole(l=0.5321, k1=0.11681319299943618, eid="QF.2153.T1")
 qf_2168_t1 = Quadrupole(l=0.5321, k1=-0.1272886595996993, eid="QF.2168.T1")
 qf_2180_t1 = Quadrupole(l=0.5321, k1=0.12020166719977447, eid="QF.2180.T1")
 qa_2191_t1 = Quadrupole(l=0.1137, k1=-0.5620550638962181, eid="QA.2191.T1")
 qa_2197_t1 = Quadrupole(l=0.1137, k1=0.5620550638962181, eid="QA.2197.T1")
+
+# XYQuadrupoles:
+qk_2027_tl = XYQuadrupole(l=1.0552, x_offs=0.00591089523595, y_offs=0.02369801676026, k1=-0.090359600075815, eid="QK.2027.TL", x_angle=0.00406293015615, y_angle=0.0004619462787)
 
 # SBends:
 bz_2025_t1 = SBend(l=1.0000049999998737, angle=-0.00550002773, e2=-0.005500028, tilt=0.21321543, eid="BZ.2025.T1")
@@ -251,11 +255,6 @@ rot_z2_t1 = SRot(angle=0.00441369699554469, eid="ROT.Z2.T1")
 
 # YRots:
 rot_y_t1 = YRot(angle=9.27121409529346e-08, eid="ROT.Y.T1")
-
-# SlicedElements:
-xslice2027 = RBend(l=0.005276, angle=-7.791933105545399e-05, k1=-0.090359600075815, e1=0.0, e2=0.0, eid="xslice2027")
-yslice2027 = RBend(l=0.005276, angle=1.181521439452105e-05, k1=0.090359600075815, e1=0.0, e2=0.0, tilt=1.570796327, eid="yslice2027")
-qk_2027_tl = (19 * [yslice2027] + [xslice2027]) * 10
 # fmt: on
 
 # Sequence:
@@ -477,6 +476,9 @@ qf_2168_t1.ps_id = "QF.12.T1"
 qf_2180_t1.ps_id = "QF.13.T1"
 qa_2191_t1.ps_id = "QA.1.T1"
 qa_2197_t1.ps_id = "QA.2.T1"
+
+# XYQuadrupole power supplies:
+qk_2027_tl.ps_id = "QK.2.TL"
 
 # SBend power supplies:
 bz_2025_t1.ps_id = "BZ.1.T1"

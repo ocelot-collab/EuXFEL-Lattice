@@ -11,14 +11,15 @@ from ocelot.cpbd.elements import (
     SBend,
     Sextupole,
     Vcor,
+    XYQuadrupole,
 )
 
 twiss0 = Twiss()
 twiss0.E = 14.0000000004506
-twiss0.alpha_x = -1.365238918520047
-twiss0.alpha_y = 0.1496614292192907
-twiss0.beta_x = 0.5605802185692371
-twiss0.beta_y = 2.9598820031375115
+twiss0.alpha_x = -1.3652267505514333
+twiss0.alpha_y = 0.14966294306421857
+twiss0.beta_x = 0.5605756440231172
+twiss0.beta_y = 2.9598366866051014
 twiss0.s = 1831.211805
 
 
@@ -117,7 +118,7 @@ vcb100_1979_tl = Drift(l=0.18, eid="VCB100.1979.TL")
 vcabsa_1979_tl = Drift(l=0.61, eid="VCABSA.1979.TL")
 d_85 = Drift(l=0.2500400000002537, eid="D_85")
 d_86 = Drift(l=0.47240000000010696, eid="D_86")
-d_87 = Drift(l=0.47240199999988786, eid="D_87")
+d_87 = Drift(l=0.4724019999998881, eid="D_87")
 d_88 = Drift(l=0.5, eid="D_88")
 d_89 = Drift(l=0.5, eid="D_89")
 d_90 = Drift(l=8.049999999999955, eid="D_90")
@@ -208,21 +209,24 @@ qf_1892_tl = Quadrupole(l=0.5321, k1=0.17919084760007517, eid="QF.1892.TL")
 qf_1907_tl = Quadrupole(l=0.5321, k1=-0.17919084760007517, eid="QF.1907.TL")
 qf_1922_tl = Quadrupole(l=0.5321, k1=0.17919084760007517, eid="QF.1922.TL")
 qf_1937_tl = Quadrupole(l=0.5321, k1=-0.17919084760007517, eid="QF.1937.TL")
-qf_1996_tld = Quadrupole(l=0.5321, k1=-0.17071419800037588, eid="QF.1996.TLD")
-qf_2009_tld = Quadrupole(l=0.5321, k1=0.32536444479984966, eid="QF.2009.TLD")
-qf_2016_tld = Quadrupole(l=0.5321, k1=-0.33304205750046983, eid="QF.2016.TLD")
-qf_2024_tld = Quadrupole(l=0.5321, k1=0.33732894009960535, eid="QF.2024.TLD")
-qf_2034_tld = Quadrupole(l=0.5321, k1=-0.30482150999999996, eid="QF.2034.TLD")
-qf_2046_tld = Quadrupole(l=0.5321, k1=0.17452716339973687, eid="QF.2046.TLD")
-qf_2058_tld = Quadrupole(l=0.5321, k1=-0.09725015276075925, eid="QF.2058.TLD")
-qf_2068_tld = Quadrupole(l=0.5321, k1=0.016222917160308215, eid="QF.2068.TLD")
-qf_2075_tld = Quadrupole(l=0.5321, k1=-0.016449723520015034, eid="QF.2075.TLD")
+qf_1996_tld = Quadrupole(l=0.5321, k1=-0.17075510641269584, eid="QF.1996.TLD")
+qf_2009_tld = Quadrupole(l=0.5321, k1=0.3253515045848977, eid="QF.2009.TLD")
+qf_2016_tld = Quadrupole(l=0.5321, k1=-0.33303368677843437, eid="QF.2016.TLD")
+qf_2024_tld = Quadrupole(l=0.5321, k1=0.3373254635431342, eid="QF.2024.TLD")
+qf_2034_tld = Quadrupole(l=0.5321, k1=-0.3047748347512173, eid="QF.2034.TLD")
+qf_2046_tld = Quadrupole(l=0.5321, k1=0.17451286489722992, eid="QF.2046.TLD")
+qf_2058_tld = Quadrupole(l=0.5321, k1=-0.09724738404011968, eid="QF.2058.TLD")
+qf_2068_tld = Quadrupole(l=0.5321, k1=0.016219644205032198, eid="QF.2068.TLD")
+qf_2075_tld = Quadrupole(l=0.5321, k1=-0.01646237199895249, eid="QF.2075.TLD")
 qk_2095_tld = Quadrupole(l=1.0552, k1=-0.18126525409969674, eid="QK.2095.TLD")
 qk_2103_tld = Quadrupole(l=1.0552, k1=-0.18126525409969674, eid="QK.2103.TLD")
 qk_2113_tld = Quadrupole(l=1.0552, k1=0.19471760659969675, eid="QK.2113.TLD")
 qk_2115_tld = Quadrupole(l=1.0552, k1=0.19471760659969675, eid="QK.2115.TLD")
 qk_2116_tld = Quadrupole(l=1.0552, k1=0.19471760659969675, eid="QK.2116.TLD")
 qk_2117_tld = Quadrupole(l=1.0552, k1=0.19471760659969675, eid="QK.2117.TLD")
+
+# XYQuadrupoles:
+qk_1982_tl = XYQuadrupole(l=1.0552, x_offs=0.02367710111289, y_offs=0.00590238636458, k1=0.090359600075815, tilt=-2.804212656692007e-06, eid="QK.1982.TL", x_angle=0.00046154946252, y_angle=0.00405713188535)
 
 # SBends:
 qf_1952_tl = SBend(l=0.5321, angle=0.000177175397, k1=0.17919084758504, e1=0.000302545, e2=0.000125369, eid="QF.1952.TL")
@@ -471,11 +475,6 @@ duconcrete_2128_tld = Marker(eid="DUCONCRETE.2128.TLD")
 dustart_2130_tld = Marker(eid="DUSTART.2130.TLD")
 duabsorb_2130_tld = Marker(eid="DUABSORB.2130.TLD")
 ensec_2130_tld = Marker(eid="ENSEC.2130.TLD")
-
-# SlicedElements:
-xslice1982 = RBend(l=0.005276, angle=1.180477777265855e-05, k1=0.090359600075815, e1=0.0, e2=0.0, eid="xslice1982")
-yslice1982 = RBend(l=0.005276, angle=-7.780804909999998e-05, k1=-0.090359600075815, e1=0.0, e2=0.0, tilt=1.570796327, eid="yslice1982")
-qk_1982_tl = (19 * [xslice1982] + [yslice1982]) * 10
 # fmt: on
 
 # Sequence:
@@ -943,6 +942,9 @@ qk_2113_tld.ps_id = "QK.2.TLD"
 qk_2115_tld.ps_id = "QK.2.TLD"
 qk_2116_tld.ps_id = "QK.3.TLD"
 qk_2117_tld.ps_id = "QK.3.TLD"
+
+# XYQuadrupole power supplies:
+qk_1982_tl.ps_id = "QK.1.TL"
 
 # SBend power supplies:
 qf_1952_tl.ps_id = "QF.1.TL"

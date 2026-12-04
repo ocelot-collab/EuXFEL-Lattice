@@ -5,10 +5,10 @@ from ocelot.cpbd.elements import Drift, Marker, Monitor, Quadrupole, SBend
 
 twiss0 = Twiss()
 twiss0.E = 0.12999999999999998
-twiss0.alpha_x = 0.23964062933820593
-twiss0.alpha_y = -2.1841640590702958
-twiss0.beta_x = 3.0205926027053445
-twiss0.beta_y = 7.034982640199669
+twiss0.alpha_x = 0.23963525155542872
+twiss0.alpha_y = -2.1841532552950755
+twiss0.beta_x = 3.0206075682800453
+twiss0.beta_y = 7.03490958857271
 twiss0.s = 38.889005
 
 

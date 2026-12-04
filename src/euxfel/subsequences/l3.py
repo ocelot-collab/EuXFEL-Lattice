@@ -5,10 +5,10 @@ from ocelot.cpbd.elements import Cavity, Drift, Hcor, Marker, Monitor, Quadrupol
 
 twiss0 = Twiss()
 twiss0.E = 2.4000000004506834
-twiss0.alpha_x = 2.5551935539400583
-twiss0.alpha_y = -1.1693276666827666
-twiss0.beta_x = 28.613646197061716
-twiss0.beta_y = 5.070556712319518
+twiss0.alpha_x = 2.5551793774394453
+twiss0.alpha_y = -1.1693483453675724
+twiss0.beta_x = 28.61344179619586
+twiss0.beta_y = 5.070581276109637
 twiss0.s = 443.619226
 
 
