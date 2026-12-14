@@ -20,9 +20,13 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
-def layers(path, ancestors=()):
+def layers(path, ancestors=(), *, exclude=None):
     """Yield each YAML mapping or legacy text path. Only active ancestors cycle."""
     path = Path(path).resolve()
+    if exclude is not None and (
+        path == exclude or (exclude.exists() and path.samefile(exclude))
+    ):
+        raise ValueError(f"Cannot overwrite a baseline or its parent: {path}")
     if path in ancestors:
         chain = " -> ".join(map(str, (*ancestors, path)))
         raise ValueError(f"Cycle in VOLTS extends: {chain}")
@@ -44,5 +48,5 @@ def layers(path, ancestors=()):
     ):
         raise ValueError(f"{path}: extends must be a path or a list of paths.")
     for parent in parents:
-        yield from layers(path.parent / parent, (*ancestors, path))
+        yield from layers(path.parent / parent, (*ancestors, path), exclude=exclude)
     yield raw

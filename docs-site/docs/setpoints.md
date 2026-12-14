@@ -25,6 +25,82 @@ sequence you intend to track. Calling `build()` without a sequence returns a
 catalogue spanning all branches, useful for looking up supplies and exporting
 settings.
 
+## Saving a live lattice
+
+Use `save_setpoints` after tuning an Ocelot `MagneticLattice`, a `Beamline`
+or a sequence of elements. Here a quadrupole is adjusted after loading one
+of the standard B2 optics.
+
+```python
+from ocelot import MagneticLattice
+from euxfel.sequences import cathode_to_b2d
+from euxfel.volts import load_setpoints, save_setpoints
+
+base = "special-optics-files/B2_150m_standard.yaml"
+beam = load_setpoints(base).build(cathode_to_b2d)
+lattice = MagneticLattice(beam)
+quad = beam["QD.388.B2"].elements[0]
+quad.k1 = 0.084 / quad.l
+
+save_setpoints(lattice, "full.yaml")
+save_setpoints(lattice, "changes.yaml", baseline=base)
+
+full = load_setpoints("full.yaml").build(cathode_to_b2d)
+stack = load_setpoints(base, "changes.yaml", cell=cathode_to_b2d)
+restored = stack.build(cathode_to_b2d)
+```
+
+Both paths restore the same magnet and RF settings. The full file captures
+all supported settings on the path, including the matched injector magnets.
+The overlay contains just the new absolute value of the quadrupole.
+
+```yaml
+elements:
+  QD.388.B2: {k1l: 0.084, unit: rad/m}
+```
+
+Run `python examples/volts/save_lattice.py` from the repository root for a
+complete example. It writes `b2_full.yaml` and `b2_changes.yaml` in the
+working directory and verifies both ways of restoring the quadrupole.
+
+### Choosing a baseline
+
+- Pass a path, an ordered list of paths or a `MachineSetpoints` object.
+  `extends` and legacy supply files work as in [layering](#layering).
+  Reload the same baseline followed by the overlay. An empty overlay is
+  written as `{}`. Saving compares numbers with relative tolerance 1e-10
+  and absolute tolerance 1e-12, so conversion noise stays out of the file.
+- For a sparse baseline, omitted settings come from the generated design.
+  For hand-built lattices, pass `design=original_cell` with the untouched
+  sequence so the exporter can check shared supply ratios. Use
+  `matching=True` if the baseline was applied with that flag.
+- Omit the output path to get the YAML as a string. Pass `by_element=False`
+  for supply keys. Use `MachineSetpoints.from_lattice(lattice, baseline=base)`
+  to work with a Python overlay before writing it.
+
+### What a snapshot preserves
+
+Reload on the same lattice. VOLTS records integrated magnet strengths, chicane
+angles, RF voltages and phases, including TDS settings. The original sequence
+supplies element types, order, lengths and alignment. The chicane knobs
+recompute their own geometry, including pole faces. This can cause small
+differences from rounded design values. Tracking processes and particle
+data stay outside the file.
+
+The exporter checks each shared supply's signed design ratios. A conflicting
+member raises `ConflictError`. A symmetric compressor is recorded by angle,
+including a zero angle. An asymmetric laser heater retains its separate
+supply values. A section knob is used when it reproduces the cavity settings.
+Otherwise the exporter uses module knobs or individual `id:` cavity settings.
+For example, the design L1 cavities have four different voltages. A later
+individual cavity adjustment can replace part of an inherited RF knob while
+preserving all the other cavity settings.
+
+For bulk imports, `MachineSetpoints.from_lattice(lattice)` without a baseline
+keeps the [matched section](#the-matched-section) under `matching` and reports
+nonzero chicanes as R56. For a full file that replays directly with the
+default `build`, use `save_setpoints`.
+
 ## The file format
 
 This example adds a second quadrupole, a sextupole and a BC0 bend to the
@@ -173,9 +249,11 @@ closed. The control-room values can differ from this solution, as in
 
 ### Applying imported settings
 
-`from_sascha` and `from_lattice` place supplies upstream of the match marker
-in `matching`. By default, building a beamline leaves those supplies unchanged
-and warns about the held settings. Use `matching=True` to apply them too.
+Bulk imports with `from_sascha` or `from_lattice` without a baseline place
+upstream magnet supplies in `matching`. By default, building a beamline leaves
+those supplies unchanged and warns about the held settings. Use
+`matching=True` to apply them too. [Live snapshots](#saving-a-live-lattice)
+write the upstream strengths as active settings.
 
 ```python
 from euxfel import sequences
@@ -247,8 +325,10 @@ setpoints.modules["A7"] = RFModuleKnob(voltage=0.5, phase=10.0)
 ```
 
 The module voltage is divided equally across its cavities. Available modules
-are `A1`, `AH1` and `A2` through `A25`. Assigning a module together with the
-linac or injector that owns its cavities raises `ConflictError`.
+are `A1`, `AH1` and `A2` through `A25`. Assigning a module together with its
+linac or injector in the same file raises `ConflictError`. A later file can
+replace one module of a section by specifying its voltage and phase. All
+other cavities keep the inherited settings.
 
 ### Multi-supply chicanes
 

@@ -54,7 +54,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from euxfel import machine
-from euxfel.beamline import Beamline, UnknownKeyError
+from euxfel.beamline import Beamline
 from euxfel.kicks import is_sascha_representable
 
 from .elements import (
@@ -65,7 +65,6 @@ from .elements import (
     split_namespace,
 )
 from .knobs import (
-    ChicaneError,
     ChicaneKnob,
     InjectorRFKnob,
     LinacKnob,
@@ -257,7 +256,7 @@ class MachineSetpoints(BaseModel):
         return cls(lattice=Path(str(USED_COMPONENT_LIST)).stem, name="design")
 
     @classmethod
-    def from_yaml(cls, path, *overlays, cell=None) -> MachineSetpoints:
+    def from_yaml(cls, path, *overlays, cell=None, _exclude=None) -> MachineSetpoints:
         """Load a base and optional overlays, in order.
 
         Each YAML document can extend one file or an ordered list. A .txt
@@ -272,7 +271,7 @@ class MachineSetpoints(BaseModel):
         result = None
         beamline = None
         for filename in paths:
-            for layer in layers(filename):
+            for layer in layers(filename, exclude=_exclude):
                 if beamline is None and (isinstance(layer, Path) or result is not None):
                     beamline = _beamline_for(cell, copy_elements=False)
                 current = (
@@ -317,39 +316,30 @@ class MachineSetpoints(BaseModel):
         return setpoints
 
     @classmethod
-    def from_lattice(cls, cell=None, **fields) -> MachineSetpoints:
-        """Read every knob and setpoint off a lattice.
+    def from_lattice(
+        cls, cell=None, *, baseline=None, design=None, matching=False, **fields
+    ) -> MachineSetpoints:
+        """Read a MagneticLattice, Beamline or cell, optionally relative to a baseline.
 
-        Like :meth:`from_sascha`, this sweeps up the whole machine, so a matched
-        section's supplies land in :attr:`matching` rather than
-        :attr:`elements`.
+        A bulk import retains the historical R56 and held matching conventions.
+        With a baseline, return an overlay of active changes. For a directly
+        replayable YAML snapshot see :func:`euxfel.volts.save_setpoints`.
         """
+        from .snapshot import capture
+
         beamline = _beamline_for(cell)
-        setpoints = cls(**fields)
-
-        for name, knob in setpoints.knobs.items():
-            try:
-                setpoints.knobs.replace(
-                    name, knob.read(beamline, machine.spec_for(name))
-                )
-            except (UnknownKeyError, ChicaneError) as error:
-                warnings.warn(
-                    f"Could not read knob {name!r} from this lattice: {error}",
-                    stacklevel=2,
-                )
-
-        owners = cls._supply_owner()
-        matched = beamline.matched_supplies
-        for supply in beamline.supplies:
-            if supply in owners:
-                continue
-            group = beamline.group(supply)
-            if not all(is_sascha_representable(e) for e in group.elements):
-                continue
-            where = setpoints.matching if supply in matched else setpoints.elements
-            where[supply] = group.read()
-
-        return setpoints
+        result = cls(**fields)
+        capture(beamline, result, baseline=baseline, design=design, matching=matching)
+        if baseline is None:
+            for supply in beamline.matched_supplies:
+                if supply in result.elements:
+                    result.matching[supply] = result.elements.pop(supply)
+            for name, spec in machine.CHICANES.items():
+                knob = result.knobs.get(name)
+                # A straight chicane can have nonzero R56 at finite energy.
+                if knob.angle:
+                    result.knobs.replace(name, knob.read(beamline, spec))
+        return result
 
     def merged_with(self, child: MachineSetpoints, *, cell=None) -> MachineSetpoints:
         """Override only the hardware and parameters named by a later layer."""
@@ -380,6 +370,7 @@ class MachineSetpoints(BaseModel):
                     del merged.elements[raw]
         for key in replaced:
             merged.matching.pop(key, None)
+        merged._merge_rf_layers(child, beamline, new)
         merged.elements.update(deepcopy(child.elements))
         merged.matching.update(child.matching)
 
@@ -402,6 +393,60 @@ class MachineSetpoints(BaseModel):
             if value is not None:
                 setattr(merged, field, deepcopy(value))
         return merged
+
+    def _merge_rf_layers(self, child, beamline, new):
+        """Allow a later layer to change the granularity of RF control.
+
+        For example, a single cavity tune over an L2 knob must keep the
+        inherited voltage and phase of all the other cavities. Expand only
+        the affected knob, on private copies. Same-file conflicts still
+        reach the ownership checks in apply().
+        """
+        incoming = {
+            supply: name
+            for name, knob in child.knobs.set_items()
+            for supply in _rf_supplies(name)
+        }
+        individual = {
+            beamline.supply_of(beamline.resolve(key[3:], namespace="id").elements[0])
+            for key, setting in new.items()
+            if key.startswith("id:")
+            and isinstance(setting.value, dict)
+            and {"v", "phi"} <= setting.value.keys()
+        }
+        if not incoming and not individual:
+            return
+
+        for key, value in list(self.elements.items()):
+            if not key.startswith("id:") or not isinstance(value, dict):
+                continue
+            element = beamline.resolve(key[3:], namespace="id").elements[0]
+            if beamline.supply_of(element) in incoming:
+                for attr in ("v", "phi"):
+                    value.pop(attr, None)
+                if not value:
+                    del self.elements[key]
+
+        for name, knob in self.knobs.set_items():
+            supplies = _rf_supplies(name)
+            if not any(
+                s in individual or (s in incoming and incoming[s] != name)
+                for s in supplies
+            ):
+                continue
+            if name.startswith(machine.MODULE_PREFIX):
+                del self.modules[name.removeprefix(machine.MODULE_PREFIX)]
+            else:
+                self.knobs.replace(name, type(knob)())
+            if all(s in incoming for s in supplies):
+                continue
+            cavities = Beamline.from_cell(
+                [beamline.group(s).elements for s in supplies]
+            )
+            knob.apply(cavities, machine.spec_for(name))
+            for c in cavities:
+                if cavities.supply_of(c) not in incoming:
+                    self.elements[f"id:{c.id}"] = {"v": float(c.v), "phi": float(c.phi)}
 
     # ------------------------------------------------------------------ #
     # Applying
@@ -891,7 +936,8 @@ class MachineSetpoints(BaseModel):
             key, namespace = split_namespace(raw_key)
             if namespace != "id":
                 continue
-            if beamline.resolve(key, namespace="id").split_from:
+            group = beamline.resolve(key, namespace="id")
+            if group.split_from and is_sascha_representable(group.elements[0]):
                 split.append(raw_key)
         if split:
             raise ValueError(
@@ -983,6 +1029,17 @@ class MachineSetpoints(BaseModel):
         if path is not None:
             write_sascha(values, path, keys=keys)
         return dumps_sascha(values, keys=keys)
+
+
+def _rf_supplies(name):
+    spec = machine.spec_for(name)
+    if isinstance(spec, machine.ChicaneSpec):
+        return ()
+    if isinstance(spec, machine.InjectorSpec):
+        return spec.fundamental, spec.harmonic
+    if isinstance(spec, machine.LinacSpec):
+        return spec.supplies
+    return (spec.supply,)
 
 
 def _kick_attributes(group) -> set[str]:

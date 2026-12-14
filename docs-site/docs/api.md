@@ -30,13 +30,18 @@ single `cathode_to_*` is. Pass the one you mean when you intend to track.
 Full documentation in [Machine setpoints](setpoints.md).
 
 ```python
-from euxfel.volts import MachineSetpoints, load_setpoints
+from euxfel.volts import MachineSetpoints, load_setpoints, save_setpoints
 
 setpoints = MachineSetpoints.design()          # empty; the lattice keeps design values
 setpoints = load_setpoints("optics.yaml", "scan.yaml")  # later files override earlier ones
 setpoints = MachineSetpoints.from_sascha(path, cell)   # from a control-room file
 setpoints = MachineSetpoints.from_lattice(cell)        # read back off a lattice
+save_setpoints(lattice, "full.yaml")
+save_setpoints(lattice, "changes.yaml", baseline="optics.yaml")
 ```
+
+See [Saving a live lattice](setpoints.md#saving-a-live-lattice) for how to
+replay the snapshot or stack the changes over the original baseline.
 
 | Method | Does |
 |---|---|

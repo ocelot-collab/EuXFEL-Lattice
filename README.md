@@ -62,12 +62,23 @@ elements:
 from euxfel import sequences
 from euxfel.volts import load_setpoints
 
-settings = load_setpoints("s2e_scripts/setpoints/nominal_14gev.yaml",
-                          "examples/volts/b2_quads.yaml")
-beamline = settings.build(sequences.cathode_to_t4d)
+sequence = sequences.cathode_to_t4d
+settings = load_setpoints(
+    "s2e_scripts/setpoints/nominal_14gev.yaml",
+    "examples/volts/b2_quads.yaml",
+    cell=sequence,
+)
+beamline = settings.build(sequence)
 ```
 
+`sequence` is the list of Ocelot elements from the cathode to T4D.
+`load_setpoints` uses `cell=sequence` to look up magnets and power supplies
+while merging the files. `build(sequence)` then applies the settings to a
+copy of those elements, leaving the original sequence unchanged.
+
 Try `euxfel setpoints apply examples/volts/b2_scan.yaml --target T4D`.
+Use [`save_setpoints(lattice, "full.yaml")`](examples/volts/save_lattice.py)
+to save live Ocelot settings. Add `baseline="base.yaml"` to save only changes.
 See the [format guide](docs-site/docs/setpoints.md) for units, knobs and legacy
 power-supply files, or [AGENTS.md](AGENTS.md) for downstream integration.
 

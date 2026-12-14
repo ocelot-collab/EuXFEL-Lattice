@@ -28,6 +28,7 @@ from .knobs import (
     TDSKnob,
 )
 from .sascha import read_sascha, write_sascha
+from .snapshot import save_setpoints
 
 
 def load_setpoints(path, *overlays, cell=None):
@@ -47,5 +48,6 @@ __all__ = [
     "TDSKnob",
     "load_setpoints",
     "read_sascha",
+    "save_setpoints",
     "write_sascha",
 ]

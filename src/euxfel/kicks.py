@@ -37,6 +37,7 @@ from ocelot.cpbd.elements import (
     RBend,
     SBend,
     Sextupole,
+    TDCavity,
     Vcor,
     XYQuadrupole,
 )
@@ -177,11 +178,21 @@ def stamp_design_kicks(elements) -> int:
     """
     stamped = 0
     for element in elements:
+        # A sparse VOLTS baseline also needs the original phases and the
+        # deflectors' voltages, even after an in-place tracking setup.
+        if isinstance(element, (Cavity, TDCavity)) and not hasattr(
+            element, "design_rf"
+        ):
+            element.design_rf = (float(element.v), float(element.phi))
         if hasattr(element, DESIGN_KICK) or not is_kickable(element):
             continue
         try:
             setattr(element, DESIGN_KICK, read_kick(element))
         except KickError:
+            # A zero-length multipole only has a native gradient.
+            if not hasattr(element, "design_gradient"):
+                attr, _ = kick_attribute(element)
+                element.design_gradient = float(getattr(element, attr))
             continue
         stamped += 1
     return stamped

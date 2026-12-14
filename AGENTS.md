@@ -19,27 +19,70 @@ from ocelot import MagneticLattice, twiss
 from euxfel import sequences
 from euxfel.volts import load_setpoints
 
-path = sequences.cathode_to_t4d
-settings = load_setpoints("examples/volts/b2_scan.yaml", cell=path)
-beamline = settings.build(path)
+sequence = sequences.cathode_to_t4d
+baseline = "examples/volts/b2_scan.yaml"
+settings = load_setpoints(baseline, cell=sequence)
+beamline = settings.build(sequence)
 assert abs(beamline["QD.388.B2"].read() - 0.084) < 1e-12
-optics = twiss(MagneticLattice(beamline), tws0=sequences.CATHODE_TWISS0)
+lattice = MagneticLattice(beamline)
+optics = twiss(lattice, tws0=sequences.CATHODE_TWISS0)
 ```
+
+Here `sequence` is the ordered list of Ocelot elements from the cathode to T4D.
+The two calls use it for different purposes.
+
+1. `load_setpoints(..., cell=sequence)` looks up magnets and shared supplies
+   while merging files. Without `cell=`, it uses the full machine catalogue.
+   The returned `MachineSetpoints` stores the settings only.
+2. `settings.build(sequence)` chooses the beam path, copies its elements and
+   applies the settings. It returns a `Beamline` ready for `MagneticLattice`.
 
 - Choose a path containing all requested hardware. The available sequences are
   `cathode_to_i1d`, `cathode_to_b1d`, `cathode_to_b2d`, `cathode_to_tld`,
   `cathode_to_t4d` and `cathode_to_t5d`. For example, the nominal file sets
   L3, so use T4D or T5D to include it.
-- `build(path)` returns a private copy. Rebuild from the original path for each
-  scan point. Bare `build()` returns a catalogue containing several branches.
+- Rebuild from the original sequence for each scan point.
+  Bare `build()` returns a catalogue containing several branches.
   Use that catalogue for lookups and exports only.
 - `apply(beamline)` mutates a prepared `Beamline`. For section tracking,
   `apply_in_place()` changes process-wide elements. Call it before constructing
   `euxfel.section_track.SectionLattice` in a dedicated tracking process.
   Keep physics switches in the tracker config. See the [S2E guide](docs-site/docs/s2e.md).
-- For custom cells, pass the same `cell=` when loading, merging, building and
-  exporting. The cell determines the supply membership and ratios available
-  to the calculation. Include complete supplies when checking machine settings.
+- For custom lattices, use the same sequence for both calls. Include complete
+  supplies so VOLTS can check the strength ratios of all their magnets.
+
+## Save a live Ocelot lattice
+
+Continue with the lattice above or run [the standalone example](examples/volts/save_lattice.py).
+`save_setpoints` accepts a `MagneticLattice`, a `Beamline` or an element sequence.
+
+```python
+from euxfel.volts import save_setpoints
+
+beamline["QD.388.B2"].write(0.090)
+save_setpoints(lattice, "full.yaml")
+save_setpoints(lattice, "changes.yaml", baseline=baseline)
+
+settings = load_setpoints(baseline, "changes.yaml", cell=sequence)
+restored = settings.build(sequence)
+```
+
+Use the same original beam path when rebuilding. The file stores magnet and
+RF settings. Geometry outside the chicane knobs, element order and tracking
+processes come from the original lattice. Each change is an absolute setting,
+including an explicit zero. Unchanged settings yield an empty mapping.
+
+- `baseline` accepts a file, an ordered list of files or a `MachineSetpoints`.
+  For custom cells with sparse baselines pass `design=original_cell`. Use
+  `matching=True` if you applied the baseline's held injector settings.
+- The default uses named magnets and units. Set `by_element=False` for supply
+  keys. A split shared supply raises `ConflictError`. Unequal RF settings
+  may require module knobs or `id:` cavity entries.
+- Omit the output path to get YAML text. Use
+  `MachineSetpoints.from_lattice(lattice, baseline=base)` for a Python overlay.
+  Without a baseline this lower-level importer holds matched supplies and
+  reports nonzero chicanes as R56. `save_setpoints` writes active settings
+  and uses measured angles for direct replay.
 
 ## Write a baseline and layer changes
 
