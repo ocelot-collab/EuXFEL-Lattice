@@ -27,7 +27,8 @@ settings.
 
 ## The file format
 
-The same settings can be stored in a file such as `baseline.yaml`.
+This example adds a second quadrupole, a sextupole and a BC0 bend to the
+quick start. Save it as `baseline.yaml` for the [layering examples](#layering).
 
 ```yaml
 version: 1
@@ -99,8 +100,8 @@ from euxfel.volts import MachineSetpoints
 settings = MachineSetpoints(elements={"QE.1578.L3": {"k1l": -0.2}})
 beamline = settings.build()
 group = beamline.group("QE.1.L3")
-group.ids                                     # ('QE.1542.L3', 'QE.1578.L3', 'QE.1615.L3')
-group.factors                                 # (1.0, -1.0, 1.0)
+group.ids      # ('QE.1542.L3', 'QE.1578.L3', 'QE.1615.L3')
+group.factors  # (1.0, -1.0, 1.0)
 [round(read_kick(e), 6) for e in group.elements]  # [0.2, -0.2, 0.2]
 ```
 
@@ -151,89 +152,55 @@ elements:
 
 Splitting a shared supply cannot be represented in a control-room file.
 `to_sascha` rejects such a split. An explicit `id:` change to a chicane
-dipole also bypasses the geometry adjustment.
+dipole also bypasses the geometry adjustment. A separate `id:` change to a
+quadrupole applies after the supply setting, independent of YAML key order.
+A later layer setting that supply removes the earlier split.
 
 ## The matched section
 
-Some of the machine this model decides for itself. The injector up to
-`MATCH.52.I1` is the case that exists today: the A1 and AH1 voltages come from
-`beam2rf` given the beam parameters, and `Q.A1.1.I1`, `Q.AH1.1.I1` and
-`QI.1–3.I1` are re-matched *at conversion time* to restore the design optics at
-that marker with the laser-heater undulator closed. Those values are outputs of
-the model, not inputs to it.
+During conversion the injector quadrupoles upstream of `MATCH.52.I1` are
+matched to restore the optics at the marker with the laser-heater undulator
+closed. The control-room values can differ from this solution, as in
+`special-optics-files/BC2_TDS.txt` below.
 
-A control-room file answers the same questions about the real gun's beam, and
-the answers differ — `QI.1.I1` by a sign, `QI.2.I1` by a factor of three:
-
-| supply | design `k1·l` | file `k1·l` | ratio |
+| Supply | Design `k1·l` (rad/m) | File `k1·l` (rad/m) | File / design |
 | --- | --- | --- | --- |
 | `Q.A1.1.I1` | −0.311228 | −0.309370 | 0.994 |
 | `Q.AH1.1.I1` | 0.307795 | 0.310489 | 1.009 |
 | `QI.1.I1` | 0.049480 | −0.053430 | −1.080 |
-| `QI.2.I1` | 0.052617 | 0.164670 | 3.130 |
-| `QI.3.I1` | −0.165365 | −0.205530 | 1.243 |
+| `QI.2.I1` | 0.052618 | 0.164670 | 3.130 |
+| `QI.3.I1` | −0.165364 | −0.205530 | 1.243 |
 
-Applying them moves `beta_y` by 16 % through the injector while still arriving
-within `bmag` 1.03 at `MATCH.52.I1`. Same match point, different route — and the
-route is what an s2e run tracks through, under space charge.
+### Applying imported settings
 
-### Provenance decides
-
-The line is not file-versus-object; it is **swept in** versus **named**.
-
-`from_sascha` and `from_lattice` take the whole machine, so nobody chose the
-injector among the ~500 supplies they return. Those land in `matching` rather
-than `elements`, and are held:
+`from_sascha` and `from_lattice` place supplies upstream of the match marker
+in `matching`. By default, building a beamline leaves those supplies unchanged
+and warns about the held settings. Use `matching=True` to apply them too.
 
 ```python
-setpoints = MachineSetpoints.from_sascha("BC2_TDS.txt")
-beamline = setpoints.build(cell)        # injector left as the model solved it
-                                        # ...and a warning says which supplies
+from euxfel import sequences
+from euxfel.volts import MachineSetpoints
+
+cell = sequences.cathode_to_b2d
+setpoints = MachineSetpoints.from_sascha("special-optics-files/BC2_TDS.txt", cell)
+beamline = setpoints.build(cell)
+with_injector = setpoints.build(cell, matching=True)
 ```
 
-Setting one yourself is a choice, and is applied like anything else:
+You can also call `setpoints.write_matching_section(beamline)` to write the
+held supplies separately. Explicit entries in `elements` take priority over
+`matching` when building a beamline. `resolve` and `to_sascha` include held
+values so the original settings can be exported.
 
-```python
-setpoints["QI.1.I1"] = 0.06             # goes to `elements` -> written
-```
-
-Where both name the same supply, `elements` wins — the deliberate entry beats
-the incidental one.
-
-### Writing it anyway
-
-```python
-setpoints.write_matching_section(beamline)   # after the fact
-setpoints.build(cell, matching=True)         # or in one go
-euxfel setpoints apply optics.yaml --matching
-```
-
-!!! note "Holding is about lattices, not files"
-    A held value still exports. `to_sascha` and `resolve` serialise what the
-    setpoints *say*, so a control-room file imported and written back out is
-    unchanged, byte for byte, injector included.
-
-The membership rule is positional and derived from the lattice — every supply
-with a `ps_id` upstream of the marker — so a magnet added there is covered the
-day it is added. Nothing lists the supplies; `euxfel-knobs.yaml` names only the
-marker. A sequence that does not contain the marker has no matched section at
-all, which is the right answer for a subsequence starting downstream.
-
-That is also why the laser heater is in it. `BL.1.I1`, `BL.3.I1` and `BL.4.I1`
-sit upstream of `MATCH.52.I1`, so a control-room file's 1.75 % asymmetry on
-`BL.3.I1` is held too and the chicane stays symmetric. The asymmetry warning
-then fires only when you ask for the file's values.
-
-Unlike the [chicane guard](#a-knob-owns-the-geometry), this is not enforced on
-`Group.write()`. `beamline["QI.1.I1"].write(x)` is free: that write is *correct*,
-merely unwanted in bulk, and a single-quadrupole scan is a real thing to want.
-`Group.matched_by` tells you where you are without stopping you.
+The marker comes from `euxfel-knobs.yaml`. A sequence without this marker
+has no matched section. The laser heater sits upstream of the marker, so its
+imported settings are also held. `Group.matched_by` identifies the section
+for any supply.
 
 ## Knobs
 
-The knobs are fixed hardware, declared once in `euxfel-knobs.yaml` and exposed as
-named attributes — so editors can complete them and `setpoints.bc2.chrip` is an
-`AttributeError` rather than a silently ignored key.
+The knob definitions in `euxfel-knobs.yaml` map the following controls to
+hardware. Unknown knobs or parameter names cause an error.
 
 | Knob | Parameters | Hardware |
 |---|---|---|
@@ -241,30 +208,30 @@ named attributes — so editors can complete them and `setpoints.bc2.chrip` is a
 | `bc0`, `bc1`, `bc2` | exactly one of `r56`, `angle`, `rho` | The four-dipole bunch compressors |
 | `lh` | exactly one of `r56`, `angle`, `rho` | The laser heater chicane, with the LH undulator in its middle |
 | `l1`, `l2`, `l3` | `sum_voltage`, `chirp` | A2 / A3–A5 / A6–A25 |
-| `i1_tds`, `b1_tds`, `b2_tds` | `voltage`, `phase` | The transverse deflecting structures; `b2_tds` drives both B2 structures |
-| `modules["A7"]` | `voltage`, `phase` | One RF module on its own; see below |
+| `i1_tds`, `b1_tds`, `b2_tds` | `voltage`, `phase` | Transverse deflecting structures, including both B2 structures on `b2_tds` |
+| `modules["A7"]` | `voltage`, `phase` | One RF module |
 
-Assigning one chicane parameter clears the others, so the last thing you set is
-what is used. `report()` gives all three at once for display.
+Chicane `r56` and `rho` are in metres, and `angle` is in radians. Assigning
+one chicane parameter clears the others. `report(beamline, spec)` gives all
+three at once. RF and TDS voltages use GV and phases use degrees. The
+injector takes `E1` and optional `gun_energy` in GeV.
 
-Every knob takes several parameters at once, which is usually shorter:
+Use `set` to assign several parameters in one call.
 
 ```python
 setpoints.b2_tds.set(voltage=0.005, phase=90.0)
 setpoints.i1.set(E1=0.130, chirp=-8.92, curvature=180.5, skewness=20332)
 ```
 
-`set` behaves exactly like assigning each in turn — so a chicane still clears
-its other two — and returns the knob. Passing more than one of `r56`, `angle`
-and `rho` is refused rather than quietly keeping the last, and a misspelt name
-raises listing the ones that exist.
+`set` returns the knob. Passing more than one of `r56`, `angle` and `rho`
+in one call raises an error.
 
 An R56 is solved numerically against the real transfer matrix, seeded from the
 small-angle closed form, and reaches the requested value to ~1e-12 m. The drifts
 between the dipoles rescale to hold the projected geometry fixed — the magnets
 are bolted to the floor, so bending harder lengthens the *path* between them by
 `1/cos(angle)` while leaving their separation alone. Only `Drift` elements
-absorb the change; a BPM between the dipoles has a fixed physical length.
+absorb the change. A BPM between the dipoles has a fixed physical length.
 
 The RF knobs wrap OCELOT's `beam2rf`/`rf2beam` and their linac wrappers, which
 are exact inverses, so a chirp survives a round trip to machine precision.
@@ -272,107 +239,68 @@ are exact inverses, so a chirp survives a round trip to machine precision.
 ### Setting a single RF module
 
 `l3` drives all twenty modules of L3 together, which is usually what you want.
-When one module has to differ — detuned, or off — set it on its own:
+For a study of one module, set its voltage and phase directly.
 
 ```python
 from euxfel.volts.knobs import RFModuleKnob
 setpoints.modules["A7"] = RFModuleKnob(voltage=0.5, phase=10.0)
 ```
 
-`voltage` is the module total in GV, divided across its cavities, and `phase` is
-in degrees. Unlike `l1`/`l2`/`l3` there is no beam-parameter inversion: this
-writes what you give it.
+The module voltage is divided equally across its cavities. Available modules
+are `A1`, `AH1` and `A2` through `A25`. Assigning a module together with the
+linac or injector that owns its cavities raises `ConflictError`.
 
-The modules are `A1`, `AH1`, and `A2` through `A25`, derived from the linac and
-injector specs rather than listed separately so the two cannot drift apart.
+### Multi-supply chicanes
 
-A module belongs to a linac, so setting both is refused:
+The laser heater uses three supplies. `BL.1.I1` drives two magnets, while
+`BL.3.I1` and `BL.4.I1` each drive one. The `lh` knob uses their signed
+design kicks to recover the polarity pattern `[−, +, +, −]`.
 
-```
-Knobs 'l3' and 'modules.A7' both set C.A7.2.2.L3.phi. A module belongs to its
-linac, so set the linac for the section as a whole or the module on its own,
-not both.
-```
-
-Set the linac for the section, or the module alone — not both.
-
-### A chicane need not be on one power supply
-
-The bunch compressors each sit on a single supply, so `BB.1.I1` names all four
-of BC0's dipoles. The laser heater is spread over three — `BL.1.I1` drives two
-magnets, `BL.3.I1` and `BL.4.I1` one each — which has two consequences.
-
-Polarity comes from the **design kicks**, not from the ratios within each
-supply. Those ratios are `(1, -1)`, `(1,)` and `(1,)`, which say nothing about
-how the supplies sit against one another; multiplying by each supply's design
-reference recovers `[−, +, +, −]`, which is the chicane.
-
-And a file can disagree with itself. In every control-room file shipped here,
-`BL.3.I1` runs about 1.75 % weak against its two partners, so those four magnets
-are **not** a symmetric chicane in practice. A single angle cannot express that,
-so when a file sets a multi-supply chicane's supplies to different magnitudes
-the magnets are applied individually, a warning names the disagreement, and the
-`lh` knob stays out of it — which is why those files still round trip byte for
-byte. Set `lh` yourself and it drives all four as a proper chicane.
+In the shipped control-room files, `BL.3.I1` runs about 1.75 % weaker than
+the other two supplies. When applying unequal magnitudes, VOLTS warns and
+sets each supply individually to preserve that asymmetry. Setting `lh`
+directly gives a symmetric chicane. A later layer that names a single laser
+heater dipole replaces all three inherited supply values with the corresponding
+symmetric chicane, including for export.
 
 ### What the linac parameters mean
 
-Worth stating because OCELOT's own docstring says "chirp: in control system
-[GeV]", which is wrong.
-
-`sum_voltage` is the **energy gain**, in GV — not the final energy. Setting
+`sum_voltage` gives the **energy gain** in GV. Setting
 `l1.sum_voltage = 0.57872` adds 0.57872 GeV to the 0.13 GeV entering L1, giving
-0.70872 GeV out. The knob solves it into a cavity voltage and phase, so the
-voltage that actually appears on a cavity is larger: 0.625258 GV total here,
-because the section runs off crest.
+0.70872 GeV out. The knob solves for the cavity voltage and phase needed to
+reach this gain at the requested chirp.
 
 `chirp` is `−k·v·sin(φ) / E₁` in **1/m**, where `k = 2πf/c ≈ 27.246 1/m` and E₁
-is that section's *final* energy. It is the relative energy chirp per metre:
-`chirp = -9.1` means dδ/dz of −9.1 m⁻¹, so about −0.9 % of relative energy spread
-across a 1 mm bunch.
-
-`init_energy` is not a knob parameter at all — it is a property of the section,
-recorded once in `euxfel-knobs.yaml` (0.13, 0.7 and 2.4 GeV for L1, L2 and L3).
+is that section's final energy. A chirp of −9.1 m⁻¹ corresponds to a relative
+energy change of about −0.9 % over 1 mm. The initial energies for L1, L2 and
+L3 are defined in `euxfel-knobs.yaml`.
 
 ## The control-room (Sascha) format
 
-`special-optics-files/*.txt` are the live DESY format: one `NAME VALUE` pair per
-line, six decimal places, no trailing newline. Values are **generalised kicks**,
-energy-independent, which is what makes the file meaningful on its own:
-
-| Element | Value | OCELOT attribute |
-|---|---|---|
-| `Quadrupole` | `k1·l` [rad/m] | `k1 = value / l` |
-| `Sextupole` | `k2·l` [rad/m²] | `k2 = value / l` |
-| `SBend` / `RBend` | `angle` [rad] | `angle` |
+Legacy files in `special-optics-files/*.txt` store one `NAME VALUE` pair per
+line with six decimal places and no trailing newline. Names are power supply
+IDs. Values use the [default integrated units](#integrated-strengths-and-units).
+VOLTS reverses the sign of bend angles on import and export. Multipole
+strengths keep their signs.
 
 ```bash
-euxfel setpoints diff special-optics-files/BC2_TDS.txt special-optics-files/BEAM_B2D.txt
-euxfel setpoints to-sascha my_optics.yaml --like special-optics-files/BC2_TDS.txt
+euxfel setpoints dump --from-sascha special-optics-files/BC2_TDS.txt -o imported.yaml
+euxfel setpoints to-sascha imported.yaml --like special-optics-files/BC2_TDS.txt -o restored.txt
 ```
 
-Two conventions are handled automatically, both of which are silent when wrong:
+`dump --from-sascha` preserves the imported supply settings, including the
+held injector values and the laser heater asymmetry. `--like` restores the
+original key set and order. The shipped control-room files round trip byte
+for byte this way.
 
-**Bend angles are sign-flipped.** Across all three shipped files, every one of
-the ten bend supplies has the opposite sign to the design lattice — six at a
-ratio of exactly −1 — while quadrupoles and sextupoles agree. Importing without
-this would reverse every dipole in the machine.
-
-**Chicane dipoles route to their knob.** `BB.1.I1` is a plain line in a Sascha
-file, but writing its angle without rescaling the drifts leaves a chicane whose
-geometry no longer closes. Such an entry is converted into a knob setting, and
-the conversion is reported rather than silent.
-
-Bends that *no* knob owns — `BL.6/7/8.I1` in the I1 dogleg, `BG.1.B2D` in the
-dump line — are written directly with no drift compensation, and warn that the
-downstream survey moves. That is correct: changing a dogleg is *supposed* to move
-the geometry.
+Chicane supply settings adjust the geometry through their knobs. Changing an
+unrelated bend, such as a dogleg or dump magnet, produces a warning because
+the downstream survey moves without drift compensation.
 
 ### Writing part of a machine
 
-Every line in a Sascha file *moves a supply* when the control room applies it, so
-a file naming 476 supplies to change 45 of them clobbers 431 settings nobody
-asked to touch. Narrow it:
+Each line in a Sascha file sets a whole supply. You can limit the export to
+changed supplies, a range, or a list of names.
 
 ```python
 setpoints.to_sascha(cell, path="changed.txt", changed=True)
@@ -381,8 +309,8 @@ setpoints.to_sascha(cell, path="two.txt", names=["QI.1.I1", "BB.96.I1"])
 ```
 
 ```bash
-euxfel setpoints to-sascha my_optics.yaml --changed
-euxfel setpoints to-sascha my_optics.yaml --within ocelot_start MATCH.52.I1
+euxfel setpoints to-sascha baseline.yaml --changed
+euxfel setpoints to-sascha baseline.yaml --within ocelot_start MATCH.52.I1
 ```
 
 The criteria combine with **and**, and the same question can be asked of a
@@ -392,141 +320,147 @@ byte identical — and cannot be combined with a selection.
 
 #### Two ranges, because a supply is not a magnet
 
-A Sascha line always sets a *whole* supply, so a range that only partly covers
-one is not an error — the value written is that supply's value, correct for every
-magnet on it. What it costs is a known footprint. Hence two words:
+A range may include only some of the magnets on a shared supply. Choose how
+to handle those supplies when exporting.
 
 | | Selects | Warns about |
 |---|---|---|
 | `between=(a, b)` | supplies with **any** magnet in the range, included whole | the ones reaching past it, and how far |
 | `within=(a, b)` | supplies with **every** magnet in the range | the ones it dropped for reaching past |
 
-"Widen the range until nothing straddles" is not a remedy: `QA.1.SA1` feeds 19
-quadrupoles across the whole SASE1 undulator, so widening to take it in drags in
-every other supply there too.
+`names=` includes the whole supply of each named magnet and warns about
+additional magnets. Explicitly naming a cavity or TDS raises an error because
+Sascha cannot store these settings. Range selections skip them.
 
-`names=` follows the same rule — naming a magnet names its supply, with a warning
-about the siblings that come with it. Naming something a Sascha file cannot hold
-(a cavity supply, a TDS) is an error; a range that merely sweeps one up skips it
-silently. Explicit beats incidental, the same rule as the [matched
-section](#the-matched-section).
-
-!!! warning "Do not range over the catalogue"
-    `all_machine_elements()` stitches the branches together, so 53 supplies have
-    magnets far apart in it and `QH.5.TL` has one magnet in each of two branches.
-    Nothing raises, but expect a great many warnings. Pass the `cathode_to_*` you
-    mean.
+!!! warning "Use a beam path for ranges"
+    `all_machine_elements()` combines branches and can place magnets on a
+    shared supply far apart. Use the relevant `cathode_to_*` path for ranges.
 
 #### What "changed" compares against
 
-By default, the values in `subsequences/*.py` — stamped onto each element as
-`design_kick` when those modules import, so they are read rather than remembered
-and cannot be lost by writing to the lattice.
-
-Load a different baseline when you want to diff against a real machine setting:
+By default, changes are measured against the design kicks from
+`subsequences/*.py`. Use `set_design_optics` to change this process-wide
+baseline, preserving the original design ratios.
 
 ```python
+from euxfel import set_design_optics
+
 previous = set_design_optics("special-optics-files/BEAM_B2D.txt")
-setpoints.to_sascha(path="diff.txt", changed=True)   # what differs from BEAM_B2D
-set_design_optics(previous)                          # hand it back to restore
+try:
+    setpoints.to_sascha(path="diff.txt", changed=True)
+finally:
+    set_design_optics(previous)
 ```
 
-It takes a Sascha file, a YAML file, a `MachineSetpoints`, a `Beamline`, a plain
-mapping, or `None` for the generated values. It is process-wide and read at call
-time, so a beamline built earlier answers the new question — and `to_sascha`,
-which builds its own beamline internally, can see it.
+The baseline can be a Sascha or YAML file, a `MachineSetpoints` object, a
+`Beamline`, a mapping, or `None` to restore generated values. Unspecified
+supplies keep their generated references. Chicane supplies set to zero also
+keep their references so their polarity remains defined.
 
-Only the **optics** moves. The **wiring** — `QE.1.L3` is `[+, −, +]` — is derived
-from the stamps and never moves, because that is how the magnets are cabled and
-not something an optics can say. Two supplies are left alone: ones the optics
-does not name (a Sascha file names 111 of 505, and the rest are not "changed from
-nothing") and chicane supplies it sets to zero (a zero has no sign, and the
-design kicks are what tell a chicane which way its dipoles bend).
-
-!!! note "`changed` means something narrower on export"
-    `beamline.select(changed=True)` asks whether the numbers differ at all.
-    `to_sascha(changed=True)` asks whether they differ *in the file*, at the six
-    decimal places the format records. Of the 108 supplies `BC2_TDS.txt` moves,
-    only **45** move by more than that — the other 63 would be lines setting what
-    is already set.
+`beamline.select(changed=True)` compares numerical values with a tolerance.
+`to_sascha(changed=True)` also excludes changes that disappear when rounded
+to six decimal places.
 
 ## Start-to-end tracking
 
-`MachineSetpoints` owns the lattice. `SectionTrack` attaches physics processes
-and tracks; it does not write magnet or RF values any more.
+The `s2e_scripts/*_volts.py` scripts use `euxfel.section_track.SectionLattice`.
+Apply the settings **before** constructing it so each section calculates its
+initial Twiss parameters with the requested magnet and RF values.
 
 ```python
-setpoints = load_setpoints("sase2_14gev.yaml")
+from euxfel.section_track import SectionLattice
+from euxfel.volts import load_setpoints
+
+setpoints = load_setpoints("s2e_scripts/setpoints/nominal_14gev.yaml")
+setpoints.i1.gun_energy = p_array_init.E
 setpoints.apply_in_place()
-
 section_lat = SectionLattice(sequence=all_sections, tws0=tws0, data_dir=data_dir)
-
-config = {                                   # physics processes only
-    A1:  {"SC": SC_exec, "smooth": True, "wake": wake_exec},
-    BC0: {"match": match_exec, "SC": SC_exec, "CSR": CSR_exec},
-    ...
-}
 ```
 
-`apply_in_place` mutates the module-level cells, which is process-global and
-irreversible. It has to: `SectionLattice` takes a list of section *classes*, and
-each `SectionTrack` builds its own `MagneticLattice` from `i1.cell` / `t5.cell`
-inside `__init__`, so there is nowhere to hand a freshly built sequence. That is
-fine for a script that runs once and exits. Everywhere else — plots, exports,
-knob scans — use `build(cell)`, which returns a private copy.
+`apply_in_place` changes the shared module-level cells for the whole Python
+process. Use `build(cell)` for independent scans, plots and exports.
 
-It must run **before** `SectionLattice` is constructed, since each section
-calculates its design twiss as it is built.
-
-!!! warning "`rho`, `v` and `phi` in a config dict now raise"
-
-    They used to be applied by `update_bunch_compressor` and `update_cavity`
-    during tracking. Silently ignoring them would let a run finish with its
-    compression quietly at the design value, so they raise instead, pointing at
-    the knob that replaces them. Every s2e script written before this change
-    needs migrating.
-
-!!! note "The chicane angle is now exact"
-
-    Previously a requested angle was converted to a radius, put in the config
-    dict, and converted back by `arcsin(dipole_len / rho)` using a `dipole_len`
-    hardcoded in `sections.py` — a constant that existed twice and could
-    disagree with the lattice. It did, by ~1e-6. Now the angle is written
-    straight onto the dipoles and nothing re-derives it.
+The VOLTS `SectionLattice` rejects `rho`, `v` and `phi` in tracking configuration
+dictionaries. Set compressor and RF knobs in VOLTS and keep physics processes
+in the tracking configuration. Legacy scripts using
+`ocelot.utils.section_track.SectionLattice` still accept those dictionary
+keys. Their updated compressor radii differ from the earlier BKR angles in
+`nominal_14gev.yaml`.
 
 ## Layering
 
-`extends` pulls in one parent file, so a study variant is two lines rather than a
-copied 110-line file:
+Load a baseline followed by any number of changes, in order. Later files
+override the settings they name. Both loaders accept a mix of VOLTS YAML
+and legacy `.txt` files.
 
-```yaml
-extends: bc2_tds.yaml
-knobs:
-  bc2: {r56: -0.015}
+```python
+from euxfel.volts import MachineSetpoints, load_setpoints
+
+base = "special-optics-files/BC2_TDS.txt"
+overlays = ["baseline.yaml", "scan.yaml"]
+settings = MachineSetpoints.from_yaml(base, *overlays)
+settings = load_setpoints(base, *overlays)  # equivalent
 ```
 
-Knobs are replaced whole rather than field-wise — a chicane's `r56`, `angle` and
-`rho` are three ways of saying one thing, and mixing them across files would be
-ambiguous. Element entries merge key by key. Nesting is one level deep so the
-resolution order stays obvious.
+For example, the following `scan.yaml` changes the L1 chirp while retaining
+the sum voltage from `baseline.yaml`. It replaces the BC2 R56 setting with an
+angle, and updates the same supply as `QD.2.B2` in the legacy file.
+
+```yaml
+knobs:
+  l1: {chirp: -9.3}
+  bc2: {angle: 0.041}
+elements:
+  QD.388.B2: {k1l: 0.090, unit: rad/m}
+```
+
+To record the order in YAML, `extends` accepts a single path such as
+`extends: baseline.yaml` or an ordered list. The following file combines
+the same three inputs when saved alongside `baseline.yaml` and `scan.yaml`
+at the repository root.
+
+```yaml
+extends:
+  - special-optics-files/BC2_TDS.txt
+  - baseline.yaml
+  - scan.yaml
+```
+
+Each parent can extend other files. Paths are relative to the file declaring
+them. Parents load from left to right, then the current file applies last.
+Circular references are rejected.
+
+- RF, injector, TDS and individual module knobs merge parameter by parameter.
+  The final settings must provide all required parameters.
+- Each chicane takes one of `angle`, `rho` or `r56`. A later chicane setting
+  replaces the earlier one, including an equivalent magnet or supply entry.
+- A later integrated magnet strength replaces the earlier setting for that
+  supply, even when the files use different member names or a `ps:` prefix.
 
 ## Version drift
 
-`to_yaml` can record a `resolved:` block of the fully expanded setpoints. Knobs
-record *intent*, and `bc2.r56 = -0.0432` resolves to different dipole angles if
-the lattice changes underneath it; the snapshot records what it resolved to when
-written. Applying warns if the two no longer agree — which the `lattice:` field
-alone cannot catch.
+Store a snapshot with `setpoints.resolved = setpoints.resolve()` before
+calling `to_yaml`. Applying the file warns if the resulting supply values
+differ from the snapshot, for example after a lattice change.
 
 ## Command line
 
-```
-euxfel setpoints apply CONFIG [--target T4D]     # apply and show the optics
-euxfel setpoints dump [--from-sascha FILE]       # lattice state -> YAML
-euxfel setpoints to-sascha CONFIG [--like FILE]  # YAML -> control-room format
-euxfel setpoints diff A B                        # compare two optics, either format
+To convert an existing file to named magnets with explicit units, run
+`euxfel setpoints dump --from-sascha special-optics-files/BC2_TDS.txt --by-element -o named.yaml`.
+The equivalent Python call is `settings.to_yaml("named.yaml", by_element=True)`.
+One reference magnet represents each active supply. Ambiguous names retain
+an explicit supply key. Held `matching` entries keep their supply names.
+Omit `--by-element` to preserve the original supply names throughout.
+
+```bash
+euxfel setpoints apply baseline.yaml scan.yaml --target B2D
+euxfel setpoints apply special-optics-files/BC2_TDS.txt baseline.yaml scan.yaml --target B2D --matching
+euxfel setpoints dump --from-sascha special-optics-files/BC2_TDS.txt -o imported.yaml
+euxfel setpoints to-sascha imported.yaml baseline.yaml scan.yaml --changed -o changed.txt
+euxfel setpoints diff special-optics-files/BC2_TDS.txt special-optics-files/BEAM_B2D.txt
 ```
 
-`--target full` gives every element of the machine once. The EuXFEL branches, so
-no single cathode-to-dump sequence holds all of it — `BG.1.B2D` exists only in
-the B2D line — and the control-room format spans the whole machine.
+`apply` and `to-sascha` take one or more files in the same order as
+`load_setpoints`. For optics, select a beam path that contains all referenced
+elements. For export, `--target full` covers the entire machine across its
+branches.

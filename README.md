@@ -46,7 +46,32 @@ euxfel plot
 ```
 
 
-### Full Start to End Simulations
+## VOLTS machine settings
+
+Use VOLTS YAML to combine chicane, RF and TDS knobs with integrated magnet
+strengths. Start with a baseline and add small files in order. A later setting
+replaces an earlier one on the same supply and preserves shared magnet ratios.
+
+```yaml
+elements:
+  QD.388.B2: {k1l: 0.084, unit: rad/m}
+  QD.391.B2: {k1l: -0.172, unit: rad/m}
+```
+
+```python
+from euxfel import sequences
+from euxfel.volts import load_setpoints
+
+settings = load_setpoints("s2e_scripts/setpoints/nominal_14gev.yaml",
+                          "examples/volts/b2_quads.yaml")
+beamline = settings.build(sequences.cathode_to_t4d)
+```
+
+Try `euxfel setpoints apply examples/volts/b2_scan.yaml --target T4D`.
+See the [format guide](docs-site/docs/setpoints.md) for units, knobs and legacy
+power-supply files, or [AGENTS.md](AGENTS.md) for downstream integration.
+
+## Full Start to End Simulations
 
 Look in the top-level directory `s2e_scripts` for examples of start to
 end simulation scripts from 3.2m to various targets downstream.

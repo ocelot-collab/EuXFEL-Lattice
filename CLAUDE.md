@@ -2,6 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## VOLTS
+
+Use [AGENTS.md](AGENTS.md) for the downstream Python and CLI workflow, units,
+shared power supplies, stacking rules and regression tests. The
+[format guide](docs-site/docs/setpoints.md) covers the YAML schema and examples.
+
 ## What this is
 
 The European XFEL accelerator lattice as an [Ocelot](https://github.com/ocelot-collab/ocelot) model: a Python
@@ -36,7 +42,7 @@ cd docs-site && mkdocs serve      # docs (dependency-group `docs`)
 ```
 
 Targets are `I1D B1D B2D TLD T4D T5D`. Python >= 3.12 (`.python-version` pins
-3.14). Ocelot is pinned to an exact git rev in `[tool.uv.sources]` — lattice
+3.14). Ocelot is pinned to an exact git rev in `pyproject.toml` — lattice
 generation is sensitive to Ocelot's element `__init__` signatures, so bumping
 that rev can silently change generated output.
 
@@ -113,10 +119,9 @@ real cause — check for the conversion warning first.
 
 ### Special cases the component list can't express
 
-- **XY-quadrupoles** are absent from the spreadsheet and are inserted via
-  `new_elements` as a `SlicedElement` (`slicing.py`): a named dict of elements plus
-  a restricted arithmetic expression like `"(19 * [xslice1982] + [yslice1982]) * 10"`,
-  evaluated through a whitelisted AST walker (`+` and `*` only).
+- **XY-quadrupoles** use native `XYQuadrupole` elements. The converter fits
+  their offsets and angles to the reference slices in the dated configuration.
+  The extraction match and survey rotations preserve the T1 and TLD optics.
 - **Closed undulators / rotated TDS** come from the YAML `extras` block, and
   because a closed undulator changes the focusing, the affected section declares a
   `matching:` block so the converter re-matches quadrupole strengths at conversion

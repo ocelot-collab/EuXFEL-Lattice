@@ -27,7 +27,6 @@ from euxfel.subsequences import USED_COMPONENT_LIST
 @click.group()
 def main():
     """Command line interface for the euxfel package."""
-    pass
 
 
 @main.command(help="Convert Component List files to a set of Python modules")
@@ -119,8 +118,19 @@ def _cell_for(target: str):
     return getattr(sequences, f"cathode_to_{target.lower()}")
 
 
-@setpoints.command("apply", help="Apply a setpoints file and show the resulting optics")
-@argument("config", type=click.Path(exists=True, dir_okay=False))
+_setpoint_files = argument(
+    "config",
+    type=click.Path(exists=True, dir_okay=False),
+    nargs=-1,
+    required=True,
+    metavar="BASE [OVERLAY ...]",
+)
+
+
+@setpoints.command(
+    "apply", help="Apply YAML or Sascha files in order and show the resulting optics"
+)
+@_setpoint_files
 @option("--target", default="T4D", help="Which cathode-to-dump sequence to apply to")
 @option("--marker", multiple=True, help="Extra markers to report optics at")
 @option(
@@ -129,19 +139,19 @@ def _cell_for(target: str):
     help="Also write the matched section, which is otherwise held at design",
 )
 def setpoints_apply(config, target, marker, matching):
+    import polars as pl
     from ocelot.cpbd.magnetic_lattice import MagneticLattice
     from ocelot.cpbd.track import twiss
 
     from euxfel.volts import MachineSetpoints
 
-    import polars as pl
-
-    echo(f"Applying {config} to cathode_to_{target.lower()}")
-    cell = MachineSetpoints.from_yaml(config).build(
-        _cell_for(target), verbose=True, matching=matching
+    echo(f"Applying {', '.join(config)} to cathode_to_{target.lower()}")
+    cell = _cell_for(target)
+    beamline = MachineSetpoints.from_yaml(*config, cell=cell).build(
+        cell, verbose=True, matching=matching
     )
     optics_df = twiss(
-        MagneticLattice(cell), tws0=sequences.CATHODE_TWISS0, return_df=True
+        MagneticLattice(beamline), tws0=sequences.CATHODE_TWISS0, return_df=True
     )
     # OCELOT returns pandas; the rest of euxfel.optics works in polars.
     print_optics_at_points(pl.from_pandas(optics_df), markers=list(marker))
@@ -157,27 +167,30 @@ def setpoints_apply(config, target, marker, matching):
     "--from-sascha",
     "from_sascha",
     type=click.Path(exists=True, dir_okay=False),
-    help="Apply this control-room file first",
+    help="Convert only the settings in this control-room file, including held values",
 )
 @option("-o", "--output", type=click.Path(dir_okay=False), help="Write here")
-def setpoints_dump(target, from_sascha, output):
+@option(
+    "--by-element", is_flag=True, help="Name active magnets and write explicit units"
+)
+def setpoints_dump(target, from_sascha, output, by_element):
     from euxfel.volts import MachineSetpoints
 
     cell = _cell_for(target)
     if from_sascha:
-        cell = MachineSetpoints.from_sascha(from_sascha, cell).build(cell)
+        settings = MachineSetpoints.from_sascha(from_sascha, cell)
+    else:
+        settings = MachineSetpoints.from_lattice(cell, name=f"{target} as built")
 
-    text = MachineSetpoints.from_lattice(
-        cell, name=from_sascha or f"{target} as built"
-    ).to_yaml(output)
+    text = settings.to_yaml(output, by_element=by_element, cell=cell)
     if not output:
         echo(text)
 
 
 @setpoints.command(
-    "to-sascha", help="Export a setpoints file to the control-room format"
+    "to-sascha", help="Layer YAML or Sascha files in order and export to Sascha"
 )
-@argument("config", type=click.Path(exists=True, dir_okay=False))
+@_setpoint_files
 @option("--target", default="full", help="Sequence to use; 'full' is the whole machine")
 @option(
     "--like",
@@ -199,9 +212,10 @@ def setpoints_dump(target, from_sascha, output):
 def setpoints_to_sascha(config, target, like, output, changed, within):
     from euxfel.volts import MachineSetpoints, read_sascha
 
+    cell = _cell_for(target)
     keys = list(read_sascha(like)) if like else None
-    text = MachineSetpoints.from_yaml(config).to_sascha(
-        _cell_for(target),
+    text = MachineSetpoints.from_yaml(*config, cell=cell).to_sascha(
+        cell,
         output,
         keys=keys,
         changed=changed,
@@ -211,7 +225,7 @@ def setpoints_to_sascha(config, target, like, output, changed, within):
         echo(text)
 
 
-@setpoints.command("diff", help="Compare two sets of setpoints, in either format")
+@setpoints.command("diff", help="Compare resolved magnet settings in either format")
 @argument("first", type=click.Path(exists=True, dir_okay=False))
 @argument("second", type=click.Path(exists=True, dir_okay=False))
 @option("--target", default="full", help="Sequence to use; 'full' is the whole machine")
@@ -222,13 +236,8 @@ def setpoints_diff(first, second, target, rtol):
     from euxfel.volts import MachineSetpoints
 
     cell = _cell_for(target)
-
-    def load(path):
-        if str(path).endswith((".yaml", ".yml")):
-            return MachineSetpoints.from_yaml(path)
-        return MachineSetpoints.from_sascha(path, cell)
-
-    left, right = load(first), load(second)
+    left = MachineSetpoints.from_yaml(first, cell=cell)
+    right = MachineSetpoints.from_yaml(second, cell=cell)
     before, after = left.resolve(cell), right.resolve(cell)
 
     rows = []

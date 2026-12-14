@@ -28,14 +28,16 @@ Design ratios
 
 from __future__ import annotations
 
-
 from ocelot.cpbd.elements import (
+    Bend,
     Cavity,
+    Hcor,
     Octupole,
     Quadrupole,
     RBend,
     SBend,
     Sextupole,
+    Vcor,
     XYQuadrupole,
 )
 
@@ -76,6 +78,9 @@ _KICK_ATTRIBUTES: dict[type, tuple[str, bool]] = {
     Octupole: ("k3", True),
     RBend: ("angle", False),
     SBend: ("angle", False),
+    Bend: ("angle", False),
+    Hcor: ("angle", False),
+    Vcor: ("angle", False),
     Cavity: ("v", False),
 }
 

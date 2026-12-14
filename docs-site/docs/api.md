@@ -33,7 +33,7 @@ Full documentation in [Machine setpoints](setpoints.md).
 from euxfel.volts import MachineSetpoints, load_setpoints
 
 setpoints = MachineSetpoints.design()          # empty; the lattice keeps design values
-setpoints = load_setpoints("optics.yaml")      # from a YAML file
+setpoints = load_setpoints("optics.yaml", "scan.yaml")  # later files override earlier ones
 setpoints = MachineSetpoints.from_sascha(path, cell)   # from a control-room file
 setpoints = MachineSetpoints.from_lattice(cell)        # read back off a lattice
 ```
@@ -43,9 +43,10 @@ setpoints = MachineSetpoints.from_lattice(cell)        # read back off a lattice
 | `build(cell=None)` | Apply to a **copy**; returns a new sequence. Use this by default. |
 | `apply_in_place(cell=None)` | Apply to the caller's elements. Process-global; only for s2e scripts. |
 | `write_matching_section(beamline)` | Write the held `matching` setpoints too |
-| `merged_with(other)` | This, overridden by `other` |
+| `merged_with(other, cell=cell)` | Apply an overlay using the supply aliases in this cell |
 | `resolve(cell=None)` | Every supply setpoint as a flat mapping |
-| `to_yaml(path)` / `to_sascha(cell=None, path)` | Write it out |
+| `to_yaml(path, by_element=True)` | Write named magnets and explicit units |
+| `to_sascha(cell=None, path=None)` | Write control-room magnet settings |
 
 `to_sascha` also takes `names=`/`between=`/`within=`/`changed=` to write only
 part of a machine — see [Writing part of a
@@ -62,9 +63,8 @@ set_design_optics(None)             # back to what subsequences/*.py says
 [matched section](setpoints.md#the-matched-section) — held back by default when
 the setpoints were swept in from a file rather than named by hand.
 
-Knobs are reached as attributes: `setpoints.bc2.r56`, `setpoints.l1.chirp`,
-`setpoints.i1.curvature`, `setpoints.b2_tds.voltage`. Individual magnets
-by subscript: `setpoints["QI.1.I1"] = -0.05343`.
+Access knobs through attributes such as `setpoints.bc2.r56` or `setpoints.l1.chirp`.
+Set a named magnet with `setpoints["QD.388.B2"] = {"k1l": 0.084, "unit": "rad/m"}`.
 
 ### Finding elements
 
@@ -83,7 +83,7 @@ beamline.select(within=(beamline[0], "MATCH.52.I1"))   # wholly inside a range
 beamline.select(between=("A", "B"), names=["QI.1.I1"]) # criteria combine with AND
 ```
 
-Any name resolves; `write` is what refuses, when a knob owns the geometry
+Direct `Group.write` refuses to change a magnet when a knob owns the geometry
 (`owned_by`) or the magnet shares a supply (`split_from`). See
 [reading is free, writing is guarded](setpoints.md#reading-is-free-writing-is-guarded).
 
@@ -168,9 +168,9 @@ euxfel convert                       regenerate subsequences from the component 
 euxfel plot [TARGET...]              design optics, cathode to each dump
 euxfel compare [TARGET...]           OCELOT optics vs the component list's own columns
 euxfel subsequence --list            subsequence names per target
-euxfel setpoints apply CONFIG        apply setpoints and show the resulting optics
+euxfel setpoints apply BASE [OVERLAY ...]        apply setpoints and show the resulting optics
 euxfel setpoints dump                read the setpoints off the lattice as YAML
-euxfel setpoints to-sascha CONFIG    export to the control-room format
-euxfel setpoints diff A B            compare two sets of setpoints
+euxfel setpoints to-sascha BASE [OVERLAY ...]    export to the control-room format
+euxfel setpoints diff A B            compare resolved magnet settings
 euxfel version
 ```

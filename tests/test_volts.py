@@ -19,10 +19,13 @@ from euxfel import (
     AmbiguousKeyError,
     Beamline,
     GangedMagnetError,
+    KickError,
     KnobOwnedError,
     UnknownKeyError,
     all_machine_elements,
 )
+from euxfel.kicks import is_sascha_representable, read_kick
+from euxfel.machine import CHICANES, INJECTOR, LINACS
 from euxfel.volts import (
     ChicaneKnob,
     ConflictError,
@@ -31,9 +34,7 @@ from euxfel.volts import (
     MachineSetpoints,
 )
 from euxfel.volts.config import valid_attributes
-from euxfel.kicks import is_sascha_representable, read_kick
 from euxfel.volts.knobs import chicane_dipoles, measure_r56, yoke_length
-from euxfel.machine import CHICANES, INJECTOR, LINACS
 from euxfel.volts.sascha import (
     VALUE_FORMAT,
     dumps_sascha,
@@ -342,7 +343,7 @@ def test_applying_the_design_setpoint_changes_nothing_anywhere(beamline):
             before = [read_kick(e) for e in group.elements]
             group.write(group.read())
             after = [read_kick(e) for e in group.elements]
-        except Exception:
+        except (KickError, KnobOwnedError):
             continue
         if any(a != b for a, b in zip(before, after)):
             changed.append(supply)
@@ -622,12 +623,11 @@ def test_extends_overrides_only_what_the_child_names(tmp_path, cell):
     assert setpoints.elements["QI.2.I1"] == pytest.approx(0.16)
 
 
-def test_extends_is_single_level(tmp_path):
+def test_extends_can_chain(tmp_path):
     (tmp_path / "a.yaml").write_text("name: a\n")
     (tmp_path / "b.yaml").write_text("extends: a.yaml\nname: b\n")
     (tmp_path / "c.yaml").write_text("extends: b.yaml\nname: c\n")
-    with pytest.raises(ValueError, match="single level"):
-        MachineSetpoints.from_yaml(tmp_path / "c.yaml")
+    assert MachineSetpoints.from_yaml(tmp_path / "c.yaml").name == "c"
 
 
 def test_a_stale_resolved_block_warns(cell, beamline):
@@ -743,8 +743,8 @@ def test_a_chicane_still_closes_after_a_section_lattice(
 
 
 def test_tds_knob_round_trips(beamline):
-    from euxfel.volts.knobs import TDSKnob
     from euxfel.machine import TDS
+    from euxfel.volts.knobs import TDSKnob
 
     knob = TDSKnob(voltage=0.004, phase=90.0)
     knob.apply(beamline, TDS["b1_tds"])
@@ -755,8 +755,8 @@ def test_tds_knob_round_trips(beamline):
 
 def test_one_supply_drives_both_b2_structures(beamline):
     """TDSB.B2 feeds TDSB.428.B2 and TDSB.430.B2, so both must move."""
-    from euxfel.volts.knobs import TDSKnob
     from euxfel.machine import TDS
+    from euxfel.volts.knobs import TDSKnob
 
     group = beamline.resolve("TDSB.B2", namespace="ps")
     assert set(group.ids) == {"TDSB.428.B2", "TDSB.430.B2"}
@@ -894,27 +894,22 @@ def test_the_dx12_file_reproduces_the_old_quadrupole_loop(cell):
         "QI.63.I1D": -1.05,
         "QI.64.I1D": 3.5,
     }
-    beamline = Beamline.from_cell(cell)
-    values = read_sascha(SASCHA_DIR / "DX12_I1D.txt")
-
-    for supply, kick in values.items():
-        if supply == "QI.62.I1":
-            continue  # deliberately unresolvable; see the test below
-        beamline.resolve(supply, namespace="ps").write(kick)
-
+    settings = MachineSetpoints.from_yaml(
+        SETPOINT_FILES / "i1d_screen.yaml", SASCHA_DIR / "DX12_I1D.txt", cell=cell
+    )
+    assert len(settings.elements) == len(original)
+    beamline = settings.build(cell)
     for name, k1 in original.items():
         assert beamline.resolve(name, namespace="id").elements[0].k1 == pytest.approx(
             k1, rel=1e-6
         )
 
 
-def test_the_dx12_file_still_names_a_magnet_that_does_not_exist(cell):
-    """QI.62.I1 was silently skipped by the old loop; now it fails loudly."""
-    from euxfel.volts import MachineSetpoints
-
-    assert "QI.62.I1" in read_sascha(SASCHA_DIR / "DX12_I1D.txt")
+def test_an_unknown_legacy_supply_is_never_silently_skipped(tmp_path, cell):
+    source = tmp_path / "unknown.txt"
+    source.write_text("QI.7.I1 -0.712482\nQI.62.I1 0.832635")
     with pytest.raises(UnknownKeyError, match="QI.62.I1"):
-        MachineSetpoints.from_sascha(SASCHA_DIR / "DX12_I1D.txt", cell)
+        MachineSetpoints.from_sascha(source, cell)
 
 
 # --------------------------------------------------------------------------- #
@@ -969,8 +964,8 @@ def test_an_asymmetric_lh_chicane_is_not_routed(path, cell):
     magnitudes = {round(abs(values[s]), 9) for s in ("BL.1.I1", "BL.3.I1", "BL.4.I1")}
     assert len(magnitudes) > 1, "expected the shipped files to be asymmetric here"
 
+    setpoints = MachineSetpoints.from_sascha(path, cell)
     with pytest.warns(UserWarning, match="spans 3 power supplies"):
-        setpoints = MachineSetpoints.from_sascha(path, cell)
         exported = setpoints.to_sascha(cell, keys=list(values))
     assert exported == path.read_text()
 
@@ -1038,8 +1033,8 @@ def test_a_module_and_its_linac_cannot_both_be_set(cell, beamline):
 
 
 def test_a_module_knob_round_trips(beamline):
-    from euxfel.volts.knobs import RFModuleKnob
     from euxfel.machine import MODULES
+    from euxfel.volts.knobs import RFModuleKnob
 
     knob = RFModuleKnob(voltage=0.42, phase=-15.0)
     knob.apply(beamline, MODULES["A4"])
@@ -1567,6 +1562,7 @@ def test_naming_something_unwritable_is_an_error_but_sweeping_it_is_not(cell):
 
     # ...whereas a range that happens to cover the cavities just skips them.
     assert "C.A2.L1" not in setpoints.sascha_values(cell, changed=True)
+
 
 def test_rectangular_bend_keeps_its_face_offsets_when_angle_changes():
     from ocelot.cpbd.elements import RBend

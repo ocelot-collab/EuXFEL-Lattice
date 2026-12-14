@@ -9,16 +9,10 @@ Run it from inside ``s2e_scripts/`` -- ``data_dir`` is relative::
 
 This is a full tracking run: long, and it writes intermediate .npz beams back
 into ../beam_files/.  To check the setpoints *without* tracking, use
-``euxfel setpoints apply setpoints/i1d_screen.yaml`` instead.
+``load_setpoints("setpoints/i1d_screen.yaml", "../special-optics-files/DX12_I1D.txt").build()``.
 
-.. warning::
-
-   This does not run yet.  ``DX12_I1D.txt`` contains ``QI.62.I1``, which is not
-   an element in the current lattice -- the quadrupoles there run QI.55, 57, 59,
-   60, 61 before the line branches, so that name looks like older numbering.
-   The original script matched on ``element.id`` and so skipped it silently,
-   meaning the setpoint has never actually been applied.  It is kept so that
-   loading fails loudly instead; resolve the name or drop the line from the file.
+The overlay preserves the six quadrupole settings the legacy loop applied.
+The old QI.62.I1 entry has no matching magnet and remains a comment.
 """
 
 import time
@@ -30,7 +24,7 @@ from ocelot.gui.accelerator import show_e_beam
 
 from euxfel.section_track import SectionLattice
 from euxfel.sections import A1, AH1, I1D, LH
-from euxfel.volts import MachineSetpoints, load_setpoints
+from euxfel.volts import load_setpoints
 
 data_dir = "../beam_files/"
 
@@ -56,14 +50,8 @@ start = time.time()
 
 p_array_init = load_particle_array(data_dir + "gun/rf_gun_new.npz", print_params=True)
 
-setpoints = load_setpoints("setpoints/i1d_screen.yaml")
-
-# The DX12 quadrupole settings that go with this optics.  Was
-# SPECIAL_DX12_OPTICS_I1D, a dict applied by a hand-written loop.
-setpoints = setpoints.merged_with(
-    MachineSetpoints.from_sascha(
-        "../special-optics-files/DX12_I1D.txt"
-    )
+setpoints = load_setpoints(
+    "setpoints/i1d_screen.yaml", "../special-optics-files/DX12_I1D.txt"
 )
 
 # Apply before SectionLattice is built: each section calculates its design twiss

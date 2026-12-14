@@ -1,0 +1,9 @@
+version: 1
+name: BC2 study at 14 GeV
+extends:
+  - ../../s2e_scripts/setpoints/nominal_14gev.yaml
+  - b2_quads.yaml
+
+knobs:
+  l1: {chirp: -9.3}    # Keep the baseline energy gain.
+  bc2: {r56: -0.030}   # Replace the baseline angle. R56 is in metres.

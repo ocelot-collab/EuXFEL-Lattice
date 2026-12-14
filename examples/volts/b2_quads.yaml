@@ -1,0 +1,4 @@
+# Integrated strengths for two independent supplies at BC2.
+elements:
+  QD.388.B2: {k1l: 0.084, unit: rad/m}
+  QD.391.B2: {k1l: -0.172 rad/m}

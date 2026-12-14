@@ -73,7 +73,9 @@ class ChicaneError(Exception):
 class Knob(BaseModel):
     """Base class for high-level controls."""
 
-    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+    model_config = ConfigDict(
+        extra="forbid", validate_assignment=True, allow_inf_nan=False
+    )
 
     def __repr__(self) -> str:
         # Only the parameters actually set: these get printed in run logs, and

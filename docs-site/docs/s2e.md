@@ -165,23 +165,21 @@ before constructing `euxfel.section_track.SectionLattice`.
 
 ## Per-magnet settings
 
-Quadrupole settings that go with a particular optics belong in a control-room
-file rather than a dict in the script. `s2e_up_to_I1D_screen_volts.py` loads
-one:
+The I1D screen script loads an injector working point and a quadrupole
+overlay. The second file can also be a VOLTS YAML file with named magnets.
 
 ```python
-setpoints = setpoints.merged_with(
-    MachineSetpoints.from_sascha("../special-optics-files/DX12_I1D.txt")
+from euxfel.volts import load_setpoints
+
+setpoints = load_setpoints(
+    "setpoints/i1d_screen.yaml", "../special-optics-files/DX12_I1D.txt"
 )
 ```
 
-!!! warning "That script does not currently run"
-
-    `DX12_I1D.txt` contains `QI.62.I1`, which is not an element in the lattice —
-    and is absent from all three component lists, so it never was. The dict it
-    came from matched on element id, so that setpoint has silently never been
-    applied in any run. It is kept so the discrepancy fails loudly instead of
-    continuing to do nothing. Resolve the name or drop the line from the file.
+The overlay reproduces the six settings applied by the original script.
+That script also requested `QI.62.I1`, which is absent from the lattice.
+The request remains a comment in `DX12_I1D.txt` until its target is known.
+Active entries with unknown supply names raise `UnknownKeyError`.
 
 ## Global tracking constants
 

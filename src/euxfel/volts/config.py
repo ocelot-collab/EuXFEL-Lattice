@@ -10,23 +10,23 @@ knob, beamline or kick layers knows that files exist.  A file looks like::
     version: 1
     lattice: component_list_2026.01.21
     name: BC2 TDS optics
-    extends: bc2_tds.yaml            # optional, single level
+    extends: bc2_tds.yaml            # optional, relative to this file
 
     knobs:
       bc2: {r56: -0.0432}
       l1:  {sum_voltage: 0.57872, chirp: -9.1}
 
     elements:
-      QI.1.I1: -0.053430             # generalised kick, searched in both namespaces
+      QD.388.B2: {k1l: 0.084, unit: rad/m}
+      QD.391.B2: {k1l: -0.17 rad/m}
       ps:QI.1.I1: -0.053430          # force the power supply reading
-      id:BB.96.I1: -0.13             # force one magnet, splitting a shared supply
       QI.63.I1D: {k1: -2.9974}       # explicit OCELOT attributes
 
     matching:                        # held back, not applied -- see `matching`
       QI.1.I1: -0.053430
 
-Values under ``elements`` are generalised kicks (see :mod:`euxfel.kicks`)
-unless given as a mapping, in which case they are OCELOT attributes verbatim.
+Use k1l, k2l, k3l or angle for integrated magnet strengths. Legacy scalar
+kicks and explicit OCELOT attributes are accepted too.
 
 Chicane dipoles route to their knob
     ``BB.1.I1`` is a plain line in a Sascha file, but writing its angle without
@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import os
 import warnings
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -53,15 +54,25 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from euxfel import machine
-from euxfel.beamline import Beamline
+from euxfel.beamline import Beamline, UnknownKeyError
 from euxfel.kicks import is_sascha_representable
+
+from .elements import (
+    ConflictError,
+    ElementValue,
+    named_elements,
+    resolve_elements,
+    split_namespace,
+)
 from .knobs import (
+    ChicaneError,
     ChicaneKnob,
     InjectorRFKnob,
     LinacKnob,
     RFModuleKnob,
     TDSKnob,
 )
+from .layers import layers
 from .sascha import (
     VALUE_FORMAT,
     dumps_sascha,
@@ -73,18 +84,6 @@ from .sascha import (
 __all__ = ["ConflictError", "Knobs", "MachineSetpoints"]
 
 
-class ConflictError(Exception):
-    """Raised when a config sets the same thing two different ways."""
-
-
-def _split_namespace(key: str) -> tuple[str, str | None]:
-    """Split an optional ``id:``/``ps:`` prefix off an element key."""
-    for prefix, namespace in (("id:", "id"), ("ps:", "ps")):
-        if key.startswith(prefix):
-            return key[len(prefix) :].strip(), namespace
-    return key, None
-
-
 class Knobs(BaseModel):
     """The machine's high-level controls, one field per real piece of hardware.
 
@@ -93,7 +92,9 @@ class Knobs(BaseModel):
     ignored key.
     """
 
-    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+    model_config = ConfigDict(
+        extra="forbid", validate_assignment=True, allow_inf_nan=False
+    )
 
     i1: InjectorRFKnob = Field(default_factory=InjectorRFKnob)
     i1_tds: TDSKnob = Field(default_factory=TDSKnob)
@@ -150,7 +151,9 @@ class Knobs(BaseModel):
 class MachineSetpoints(BaseModel):
     """What the machine is asked to do: knob settings plus magnet setpoints."""
 
-    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+    model_config = ConfigDict(
+        extra="forbid", validate_assignment=True, allow_inf_nan=False
+    )
 
     #: Supplies that belong to a knob, and which knob owns them.
     _SUPPLY_OWNER: ClassVar[dict[str, str]] = {}
@@ -160,7 +163,7 @@ class MachineSetpoints(BaseModel):
     name: str | None = None
     description: str | None = None
     knobs: Knobs = Field(default_factory=Knobs)
-    elements: dict[str, float | dict[str, float]] = Field(default_factory=dict)
+    elements: dict[str, ElementValue] = Field(default_factory=dict)
     #: Setpoints for a matched section, held back rather than applied.
     #:
     #: The importers put a supply here instead of in ``elements`` when it sits
@@ -236,10 +239,10 @@ class MachineSetpoints(BaseModel):
         """
         return self.knobs.modules
 
-    def __getitem__(self, key: str) -> float | dict[str, float]:
+    def __getitem__(self, key: str) -> ElementValue:
         return self.elements[key]
 
-    def __setitem__(self, key: str, value: float | dict[str, float]) -> None:
+    def __setitem__(self, key: str, value: ElementValue) -> None:
         self.elements[key] = value
 
     # ------------------------------------------------------------------ #
@@ -254,29 +257,35 @@ class MachineSetpoints(BaseModel):
         return cls(lattice=Path(str(USED_COMPONENT_LIST)).stem, name="design")
 
     @classmethod
-    def from_yaml(cls, path: str | os.PathLike) -> MachineSetpoints:
-        """Load a setpoints file, resolving a single level of ``extends``."""
-        path = Path(path)
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    def from_yaml(cls, path, *overlays, cell=None) -> MachineSetpoints:
+        """Load a base and optional overlays, in order.
 
-        parent_name = raw.pop("extends", None)
-        setpoints = cls.model_validate(raw)
-
-        if parent_name is None:
-            return setpoints
-
-        parent_path = Path(parent_name)
-        if not parent_path.is_absolute():
-            parent_path = path.parent / parent_path
-
-        parent_raw = yaml.safe_load(parent_path.read_text(encoding="utf-8")) or {}
-        if "extends" in parent_raw:
-            raise ValueError(
-                f"{path}: 'extends' is single level only, but its parent "
-                f"{parent_path} also extends {parent_raw['extends']!r}."
-            )
-
-        return cls.model_validate(parent_raw).merged_with(setpoints)
+        Each YAML document can extend one file or an ordered list. A .txt
+        file at any level is a control-room optics file. Pass a custom cell
+        when its supply aliases differ from the installed machine.
+        """
+        paths = (
+            (*path, *overlays) if isinstance(path, (tuple, list)) else (path, *overlays)
+        )
+        if not paths:
+            raise ValueError("Expected at least one setpoints file.")
+        result = None
+        beamline = None
+        for filename in paths:
+            for layer in layers(filename):
+                if beamline is None and (isinstance(layer, Path) or result is not None):
+                    beamline = _beamline_for(cell, copy_elements=False)
+                current = (
+                    cls.from_sascha(layer, beamline)
+                    if isinstance(layer, Path)
+                    else cls.model_validate(layer)
+                )
+                result = (
+                    current
+                    if result is None
+                    else result.merged_with(current, cell=beamline)
+                )
+        return result
 
     @classmethod
     def from_sascha(
@@ -293,7 +302,7 @@ class MachineSetpoints(BaseModel):
         :attr:`elements`: a file names every supply in the machine, so nobody
         chose those among them.  They still export.
         """
-        beamline = _beamline_for(cell)
+        beamline = _beamline_for(cell, copy_elements=False)
         values = read_sascha(path)
 
         setpoints = cls(name=Path(path).stem, **fields)
@@ -323,7 +332,7 @@ class MachineSetpoints(BaseModel):
                 setpoints.knobs.replace(
                     name, knob.read(beamline, machine.spec_for(name))
                 )
-            except Exception as error:  # a section absent from this sequence
+            except (UnknownKeyError, ChicaneError) as error:
                 warnings.warn(
                     f"Could not read knob {name!r} from this lattice: {error}",
                     stacklevel=2,
@@ -342,27 +351,56 @@ class MachineSetpoints(BaseModel):
 
         return setpoints
 
-    def merged_with(self, child: MachineSetpoints) -> MachineSetpoints:
-        """These setpoints overridden by ``child``.
-
-        Knobs are replaced whole rather than field-wise, because a chicane's
-        ``r56``/``angle``/``rho`` are three ways of saying one thing and mixing
-        them across files would be ambiguous.
-        """
+    def merged_with(self, child: MachineSetpoints, *, cell=None) -> MachineSetpoints:
+        """Override only the hardware and parameters named by a later layer."""
         merged = self.model_copy(deep=True)
+        beamline = _beamline_for(cell, copy_elements=False)
+        old = resolve_elements(beamline, self.elements)
+        new = resolve_elements(beamline, child.elements)
+        # Discard earlier spellings of a supply without rewriting the YAML
+        # of unrelated elements or confusing signed members with PS values.
+        replaced = child._claimed_supplies(new)
+        for name, spec in machine.CHICANES.items():
+            if not new.keys().isdisjoint(spec.supplies):
+                if child.knobs.get(name).is_set():
+                    raise ConflictError(
+                        f"Elements and knob {name!r} both set the same hardware."
+                    )
+                merged.knobs.replace(name, ChicaneKnob())
 
-        for name, knob in child.knobs.items():
-            if knob.is_set():
-                merged.knobs.replace(name, knob.model_copy(deep=True))
-
-        merged.elements.update(child.elements)
+        for key, setting in old.items():
+            # A later physical supply setting also ends an earlier simulated
+            # split. A later split can still override one member of a baseline.
+            if key.startswith("id:"):
+                member = beamline.resolve(key[3:], namespace="id")
+                if beamline.supply_of(member.elements[0]) in replaced:
+                    replaced.add(key)
+            if key in replaced:
+                for raw in setting.names:
+                    del merged.elements[raw]
+        for key in replaced:
+            merged.matching.pop(key, None)
+        merged.elements.update(deepcopy(child.elements))
         merged.matching.update(child.matching)
 
+        previous = dict(self.knobs.items())
+        changed = bool(child.elements or child.matching)
+        for name, knob in child.knobs.items():
+            fields = knob.model_dump(exclude_none=True)
+            if not fields:
+                continue
+            changed = True
+            if name in previous and not isinstance(knob, ChicaneKnob):
+                knob = previous[name].model_copy(update=fields)
+            merged.knobs.replace(name, knob.model_copy(deep=True))
+
+        # A recorded snapshot describes one set of settings only.
+        if changed:
+            merged.resolved = None
         for field in ("name", "description", "lattice", "resolved"):
             value = getattr(child, field)
             if value is not None:
-                setattr(merged, field, value)
-
+                setattr(merged, field, deepcopy(value))
         return merged
 
     # ------------------------------------------------------------------ #
@@ -383,22 +421,25 @@ class MachineSetpoints(BaseModel):
             cls._SUPPLY_OWNER = owners
         return cls._SUPPLY_OWNER
 
-    def _settings(self, *, matching: bool) -> dict:
-        """The setpoints to apply: ``elements``, plus ``matching`` if asked.
+    def _claimed_supplies(self, active: dict) -> set[str]:
+        """A routed dipole owns its whole chicane, including any held siblings."""
+        claimed = set(active)
+        for name, spec in machine.CHICANES.items():
+            if self.knobs.get(name).is_set() or not claimed.isdisjoint(spec.supplies):
+                claimed.update(spec.supplies)
+        return claimed
 
-        ``elements`` wins where the two name the same supply, and that is the
-        provenance rule rather than an ordering accident: an entry in
-        ``elements`` was put there by someone naming the supply, while one in
-        ``matching`` arrived because an importer swept up the machine.  The
-        deliberate one beats the incidental one.
-        """
-        if not matching:
-            return dict(self.elements)
-        return {**self.matching, **self.elements}
-
-    def _shadowed_matching(self) -> list[str]:
-        """Supplies ``elements`` overrides in ``matching``, for the verbose log."""
-        return sorted(key for key in self.matching if key in self.elements)
+    def _settings(self, beamline: Beamline) -> tuple[dict, dict]:
+        """Resolve active aliases before deciding which imported values are held."""
+        active = {
+            key: setting.value
+            for key, setting in resolve_elements(beamline, self.elements).items()
+        }
+        claimed = self._claimed_supplies(active)
+        held = {
+            key: value for key, value in self.matching.items() if key not in claimed
+        }
+        return active, held
 
     def _inconsistent_chicanes(self, settings: dict) -> set[str]:
         """Multi-supply chicanes whose supplies this file sets to different
@@ -453,7 +494,8 @@ class MachineSetpoints(BaseModel):
         routed_here: set[str] = set()
 
         for raw_key, value in settings.items():
-            key, namespace = _split_namespace(raw_key)
+            key, namespace = split_namespace(raw_key)
+            namespace = namespace or "ps"  # _settings already resolved all bare names
 
             # An explicit `id:` is a deliberate request for one magnet, so it
             # never routes and never merges with a supply-level setting.
@@ -501,6 +543,9 @@ class MachineSetpoints(BaseModel):
                 f"drifts between the dipoles rescaled"
             )
 
+        # A simulation-only split is a correction to the group setting.
+        # Apply it last regardless of the order of the YAML keys.
+        plain.sort(key=lambda item: item[1] == "id")
         return knobs, plain, routed
 
     def apply(
@@ -529,12 +574,15 @@ class MachineSetpoints(BaseModel):
                 + "."
             )
 
-        knobs, plain, routed = self._route(beamline, self._settings(matching=matching))
+        active, held = self._settings(beamline)
+        knobs, plain, routed = self._route(
+            beamline, {**held, **active} if matching else active
+        )
 
         if verbose:
             for line in routed:
                 print(line)
-            for key in self._shadowed_matching():
+            for key in sorted(self.matching.keys() - held.keys()):
                 print(f"{key} set in `elements`, overriding the held `matching` value")
 
         claimed: dict[tuple[str, str], str] = {}
@@ -562,6 +610,8 @@ class MachineSetpoints(BaseModel):
                 set(value) if isinstance(value, dict) else _kick_attributes(group)
             )
             for element in group.elements:
+                if isinstance(value, dict):
+                    _validate_attributes(element, attributes, key)
                 for attribute in attributes:
                     owner = claimed.get((element.id, attribute))
                     if owner is not None:
@@ -579,7 +629,9 @@ class MachineSetpoints(BaseModel):
             if _moves_geometry(group, value):
                 moved_geometry.append(key)
             if isinstance(value, dict):
-                _write_attributes(group, value, key)
+                for element in group.elements:
+                    for attribute, number in value.items():
+                        setattr(element, attribute, number)
             else:
                 # `ignore_knob` because everything that reaches here has already
                 # been decided: `_route` sent what it could to the knobs, an
@@ -601,13 +653,13 @@ class MachineSetpoints(BaseModel):
             )
 
         if not matching:
-            self._warn_held(beamline)
-        self._check_resolved(beamline, held=() if matching else self.matching)
+            self._warn_held(beamline, held)
+        self._check_resolved(beamline, held=() if matching else held)
         return beamline
 
-    def _warn_held(self, beamline: Beamline) -> None:
+    def _warn_held(self, beamline: Beamline, held: dict) -> None:
         """Say what was held back, once, naming the way to write it."""
-        held = sorted(key for key in self.matching if key not in self.elements)
+        held = sorted(held)
         if not held:
             return
         sections = sorted({beamline.matched_supplies.get(key, "?") for key in held})
@@ -633,7 +685,8 @@ class MachineSetpoints(BaseModel):
         rather than skipping it -- being asked to write a setpoint and silently
         not writing it is the failure this whole mechanism exists to avoid.
         """
-        for key, value in self.matching.items():
+        _, held = self._settings(beamline)
+        for key, value in held.items():
             group = beamline.resolve(key, namespace="ps")
             group.write(float(value), ignore_knob=True)
         return beamline
@@ -707,10 +760,9 @@ class MachineSetpoints(BaseModel):
         for key, expected in self.resolved.items():
             if key in held:
                 continue
-            try:
-                actual = beamline.resolve(key).read()
-            except Exception:
+            if key not in beamline:
                 continue
+            actual = beamline.resolve(key).read()
             if abs(actual - expected) > 1e-9 * max(1.0, abs(expected)):
                 drifted.append(f"{key}: recorded {expected:.9g}, got {actual:.9g}")
         if drifted:
@@ -744,11 +796,19 @@ class MachineSetpoints(BaseModel):
             if all(is_sascha_representable(e) for e in beamline.group(supply).elements)
         }
 
-    def to_dict(self, *, include_unset: bool = False) -> dict[str, Any]:
+    def to_dict(
+        self, *, include_unset: bool = False, by_element: bool = False, cell=None
+    ) -> dict[str, Any]:
         data = self.model_dump(exclude_none=True, exclude_defaults=not include_unset)
+        if by_element and self.elements:
+            data["elements"] = named_elements(
+                _beamline_for(cell, copy_elements=False), self.elements
+            )
         knobs: dict[str, Any] = {}
-        for path, knob in self.knobs.set_items():
+        for path, knob in self.knobs.items():
             dumped = knob.model_dump(exclude_none=True)
+            if not dumped:
+                continue
             if path.startswith(machine.MODULE_PREFIX):
                 name = path[len(machine.MODULE_PREFIX) :]
                 knobs.setdefault("modules", {})[name] = dumped
@@ -761,7 +821,12 @@ class MachineSetpoints(BaseModel):
         return data
 
     def to_yaml(self, path: str | os.PathLike | None = None, **kwargs) -> str:
-        """Serialise to YAML, writing to ``path`` if given."""
+        """Serialise to YAML, writing to ``path`` if given.
+
+        With ``by_element=True``, use one named magnet and explicit units per
+        active supply. Pass ``cell`` for a custom beamline. Held ``matching``
+        values retain their original power supply names.
+        """
         text = yaml.safe_dump(
             self.to_dict(**kwargs), sort_keys=False, default_flow_style=False
         )
@@ -823,7 +888,7 @@ class MachineSetpoints(BaseModel):
         # rather than first doing all the work of building the lattice.
         split = []
         for raw_key in self.elements:
-            key, namespace = _split_namespace(raw_key)
+            key, namespace = split_namespace(raw_key)
             if namespace != "id":
                 continue
             if beamline.resolve(key, namespace="id").split_from:
@@ -941,9 +1006,6 @@ def _moves_geometry(group, value) -> bool:
     if isinstance(value, dict):
         return "angle" in value
     return abs(float(value) - group.read()) > 1e-12
-    from euxfel.kicks import kick_attribute
-
-    return {kick_attribute(element)[0] for element in group.elements}
 
 
 def valid_attributes(element) -> set[str]:
@@ -966,16 +1028,14 @@ def valid_attributes(element) -> set[str]:
     }
 
 
-def _write_attributes(group, attributes: dict[str, float], key: str) -> None:
-    for element in group.elements:
-        allowed = valid_attributes(element)
-        for attribute, value in attributes.items():
-            if attribute not in allowed:
-                raise AttributeError(
-                    f"{key!r}: {type(element).__name__} has no {attribute!r} "
-                    f"parameter. Valid ones: {', '.join(sorted(allowed))}."
-                )
-            setattr(element, attribute, value)
+def _validate_attributes(element, attributes: set[str], key: str) -> None:
+    allowed = valid_attributes(element)
+    for attribute in attributes:
+        if attribute not in allowed:
+            raise AttributeError(
+                f"{key!r}: {type(element).__name__} has no {attribute!r} "
+                f"parameter. Valid ones: {', '.join(sorted(allowed))}."
+            )
 
 
 def _beamline_for(cell, *, copy_elements: bool = True) -> Beamline:

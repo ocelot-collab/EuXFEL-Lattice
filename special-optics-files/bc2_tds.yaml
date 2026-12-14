@@ -1,114 +1,114 @@
+version: 1
 lattice: component_list_2026.01.21
 name: BC2 TDS
-description: Converted from BC2_TDS.txt, the control-room file. BB.1.I1/B1/B2 route
-  to the bc0/bc1/bc2 knobs on apply, so the drifts between the chicane dipoles are
-  rescaled with the angles. The injector, upstream of MATCH.52.I1, sits under matching
-  because this model solves it for itself, and is held at the converted values unless
-  you ask for the file's.
+description: >
+  Converted from BC2_TDS.txt. Each active supply is addressed by one
+  reference magnet. The injector settings upstream of MATCH.52.I1 are
+  held in matching until requested.
 elements:
-  QI.4.I1: -0.08372
-  QI.5.I1: 0.50031
-  QI.6.I1: 0.188821
-  QI.7.I1: -0.627132
-  QI.8.I1: 0.779195
-  QI.9.I1: -0.627132
-  QI.11.I1: 0.470128
-  QI.12.I1: 0.207004
-  QI.13.I1: -0.433586
-  QI.14.I1: 0.50929
-  QI.15.I1: -0.505472
-  QI.16.I1: 0.808983
-  QI.17.I1: -1.054088
-  QI.18.I1: 1.101159
-  BL.6.I1: -0.110974
-  SC.1.I1: -9.817523
-  QI.19.I1: -1.18645
-  SC.2.I1: -5.948211
-  BL.7.I1: 0.042652
-  QI.20.I1: 1.194998
-  QI.21.I1: -1.18645
-  QI.22.I1: 1.101159
-  BL.8.I1: 0.110974
-  QI.24.I1: 1.194998
-  QI.23.I1: -1.18645
-  QI.25.I1: -0.169366
-  QI.26.I1: 0.795208
-  QI.27.I1: -0.716268
-  BB.1.I1: 0.136659
-  QI.28.I1: 0.091381
-  QI.29.I1: -0.253966
-  QI.30.I1: 0.350845
-  QI.31.I1: -0.361932
-  QI.32.I1: 0.361932
-  QI.33.I1: 0.236939
-  QI.34.I1: 0.127774
-  QI.35.I1: -0.223728
-  Q.A2.1.L1: 0.06014
-  Q.A2.2.L1: -0.06388
-  Q.A2.3.L1: 0.045599
-  Q.A2.4.L1: -0.047048
-  QI.1.B1: 0.0
-  QD.3.B1: 0.188101
-  QD.4.B1: -0.172543
-  BB.1.B1: 0.053233
-  QI.5.B1: -0.215892
-  QI.6.B1: 0.003619
-  QI.7.B1: 0.164282
-  QI.8.B1: 0.248251
-  QD.9.B1: -0.516752
-  QI.10.B1: 0.151798
-  QI.11.B1: 0.282143
-  QI.12.B1: -0.267112
-  QI.13.B1: -0.341118
-  QD.14.B1: 0.676865
-  QD.15.B1: -0.676865
-  QD.16.B1: 0.676865
-  QI.17.B1: -0.20361
-  QI.18.B1: -0.371253
-  QI.19.B1: 0.362144
-  QD.20.B1: 0.391911
-  QD.21.B1: -0.295916
-  QD.22.B1: -0.104083
-  Q.A3.1.L2: 0.090761
-  Q.A3.2.L2: -0.084126
-  Q.A3.3.L2: 0.082829
-  Q.A3.4.L2: -0.090727
-  Q.A4.1.L2: 0.104277
-  Q.A4.2.L2: -0.129401
-  Q.A4.3.L2: 0.104277
-  Q.A4.4.L2: -0.129401
-  Q.A5.1.L2: 0.139392
-  Q.A5.2.L2: -0.083109
-  Q.A5.3.L2: 0.092122
-  Q.A5.4.L2: -0.082004
-  QD.1.B2: 0.064395
-  QD.2.B2: 0.123084
-  QD.3.B2: -0.181905
-  QD.4.B2: 0.031552
-  BB.1.B2: 0.04119
-  QD.6.B2: 0.01833
-  QD.7.B2: -0.18808
-  QD.8.B2: 0.145588
-  QD.9.B2: -0.291137
-  QD.10.B2: 0.214046
-  QD.11.B2: 0.162824
-  QD.12.B2: -0.225625
-  QD.13.B2: 0.047426
-  QD.14.B2: -0.136908
-  QD.15.B2: -0.192653
-  QD.16.B2: 0.212106
-  QD.17.B2: -0.299019
-  QD.18.B2: 0.212106
-  QD.19.B2: -0.299019
-  QD.21.B2: 0.0
-  QD.22.B2: 0.26037
-  QD.23.B2: 0.0
-  BG.1.B2D: 0.20944
-  QF.31.B2D: -0.50587
-  QE.32.B2D: 0.65472
-  QF.33.B2D: -0.79815
-  QF.34.B2D: 0.041098
-  QF.35.B2D: 0.005425
+  QI.52.I1: {k1l: -0.08372, unit: rad/m}
+  QI.53.I1: {k1l: 0.50031, unit: rad/m}
+  QI.54.I1: {k1l: 0.188821, unit: rad/m}
+  QI.55.I1: {k1l: -0.627132, unit: rad/m}
+  QI.57.I1: {k1l: 0.779195, unit: rad/m}
+  QI.59.I1: {k1l: -0.627132, unit: rad/m}
+  QI.60.I1: {k1l: 0.470128, unit: rad/m}
+  QI.61.I1: {k1l: 0.207004, unit: rad/m}
+  QI.63.I1: {k1l: -0.433586, unit: rad/m}
+  QI.66.I1: {k1l: 0.50929, unit: rad/m}
+  QI.69.I1: {k1l: -0.505472, unit: rad/m}
+  QI.71.I1: {k1l: 0.808983, unit: rad/m}
+  QI.72.I1: {k1l: -1.054088, unit: rad/m}
+  QI.73.I1: {k1l: 1.101159, unit: rad/m}
+  BL.73.I1: {angle: -0.110974, unit: rad}
+  SC.74I.I1: {k2l: -9.817523, unit: rad/m^2}
+  QI.74.I1: {k1l: -1.18645, unit: rad/m}
+  SC.74II.I1: {k2l: -5.948211, unit: rad/m^2}
+  BL.75.I1: {angle: 0.042652, unit: rad}
+  QI.75.I1: {k1l: 1.194998, unit: rad/m}
+  QI.82.I1: {k1l: -1.18645, unit: rad/m}
+  QI.83.I1: {k1l: 1.101159, unit: rad/m}
+  BL.83.I1: {angle: 0.110974, unit: rad}
+  QI.85.I1: {k1l: 1.194998, unit: rad/m}
+  QI.86.I1: {k1l: -1.18645, unit: rad/m}
+  QI.93.I1: {k1l: -0.169366, unit: rad/m}
+  QI.94.I1: {k1l: 0.795208, unit: rad/m}
+  QI.95.I1: {k1l: -0.716268, unit: rad/m}
+  BB.96.I1: {angle: 0.136659, unit: rad}
+  QI.102.I1: {k1l: 0.091381, unit: rad/m}
+  QI.103.I1: {k1l: -0.253966, unit: rad/m}
+  QI.104.I1: {k1l: 0.350845, unit: rad/m}
+  QI.107.I1: {k1l: -0.361932, unit: rad/m}
+  QI.109.I1: {k1l: 0.361932, unit: rad/m}
+  QI.114.I1: {k1l: 0.236939, unit: rad/m}
+  QI.116.I1: {k1l: 0.127774, unit: rad/m}
+  QI.118.I1: {k1l: -0.223728, unit: rad/m}
+  Q.134.L1: {k1l: 0.06014, unit: rad/m}
+  Q.146.L1: {k1l: -0.06388, unit: rad/m}
+  Q.158.L1: {k1l: 0.045599, unit: rad/m}
+  Q.170.L1: {k1l: -0.047048, unit: rad/m}
+  QI.176.B1: {k1l: 0.0, unit: rad/m}
+  QD.179.B1: {k1l: 0.188101, unit: rad/m}
+  QD.181.B1: {k1l: -0.172543, unit: rad/m}
+  BB.182.B1: {angle: 0.053233, unit: rad}
+  QI.204.B1: {k1l: -0.215892, unit: rad/m}
+  QI.205.B1: {k1l: 0.003619, unit: rad/m}
+  QI.206.B1: {k1l: 0.164282, unit: rad/m}
+  QI.209.B1: {k1l: 0.248251, unit: rad/m}
+  QD.210.B1: {k1l: -0.516752, unit: rad/m}
+  QI.211.B1: {k1l: 0.151798, unit: rad/m}
+  QI.213.B1: {k1l: 0.282143, unit: rad/m}
+  QI.215.B1: {k1l: -0.267112, unit: rad/m}
+  QI.217.B1: {k1l: -0.341118, unit: rad/m}
+  QD.219.B1: {k1l: 0.676865, unit: rad/m}
+  QD.221.B1: {k1l: -0.676865, unit: rad/m}
+  QD.223.B1: {k1l: 0.676865, unit: rad/m}
+  QI.224.B1: {k1l: -0.20361, unit: rad/m}
+  QI.226.B1: {k1l: -0.371253, unit: rad/m}
+  QI.227.B1: {k1l: 0.362144, unit: rad/m}
+  QD.231.B1: {k1l: 0.391911, unit: rad/m}
+  QD.232.B1: {k1l: -0.295916, unit: rad/m}
+  QD.233.B1: {k1l: -0.104083, unit: rad/m}
+  Q.249.L2: {k1l: 0.090761, unit: rad/m}
+  Q.261.L2: {k1l: -0.084126, unit: rad/m}
+  Q.273.L2: {k1l: 0.082829, unit: rad/m}
+  Q.285.L2: {k1l: -0.090727, unit: rad/m}
+  Q.297.L2: {k1l: 0.104277, unit: rad/m}
+  Q.309.L2: {k1l: -0.129401, unit: rad/m}
+  Q.321.L2: {k1l: 0.104277, unit: rad/m}
+  Q.333.L2: {k1l: -0.129401, unit: rad/m}
+  Q.345.L2: {k1l: 0.139392, unit: rad/m}
+  Q.357.L2: {k1l: -0.083109, unit: rad/m}
+  Q.369.L2: {k1l: 0.092122, unit: rad/m}
+  Q.381.L2: {k1l: -0.082004, unit: rad/m}
+  QD.387.B2: {k1l: 0.064395, unit: rad/m}
+  QD.388.B2: {k1l: 0.123084, unit: rad/m}
+  QD.391.B2: {k1l: -0.181905, unit: rad/m}
+  QD.392.B2: {k1l: 0.031552, unit: rad/m}
+  BB.393.B2: {angle: 0.04119, unit: rad}
+  QD.415.B2: {k1l: 0.01833, unit: rad/m}
+  QD.417.B2: {k1l: -0.18808, unit: rad/m}
+  QD.418.B2: {k1l: 0.145588, unit: rad/m}
+  QD.425.B2: {k1l: -0.291137, unit: rad/m}
+  QD.427.B2: {k1l: 0.214046, unit: rad/m}
+  QD.431.B2: {k1l: 0.162824, unit: rad/m}
+  QD.434.B2: {k1l: -0.225625, unit: rad/m}
+  QD.437.B2: {k1l: 0.047426, unit: rad/m}
+  QD.440.B2: {k1l: -0.136908, unit: rad/m}
+  QD.444.B2: {k1l: -0.192653, unit: rad/m}
+  QD.448.B2: {k1l: 0.212106, unit: rad/m}
+  QD.452.B2: {k1l: -0.299019, unit: rad/m}
+  QD.456.B2: {k1l: 0.212106, unit: rad/m}
+  QD.459.B2: {k1l: -0.299019, unit: rad/m}
+  QD.463.B2: {k1l: 0.0, unit: rad/m}
+  QD.464.B2: {k1l: 0.26037, unit: rad/m}
+  QD.465.B2: {k1l: 0.0, unit: rad/m}
+  BG.467.B2D: {angle: 0.20944, unit: rad}
+  QF.469.B2D: {k1l: -0.50587, unit: rad/m}
+  QE.471.B2D: {k1l: 0.65472, unit: rad/m}
+  QF.472.B2D: {k1l: -0.79815, unit: rad/m}
+  QF.476.B2D: {k1l: 0.041098, unit: rad/m}
+  QF.477.B2D: {k1l: 0.005425, unit: rad/m}
 matching:
   Q.A1.1.I1: -0.30937
   Q.AH1.1.I1: 0.310489

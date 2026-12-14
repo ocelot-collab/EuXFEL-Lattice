@@ -19,13 +19,20 @@ See :mod:`euxfel.volts.config` for the entry point.
 """
 
 from .config import ConflictError, Knobs, MachineSetpoints
-from .knobs import ChicaneError, ChicaneKnob, InjectorRFKnob, LinacKnob
+from .knobs import (
+    ChicaneError,
+    ChicaneKnob,
+    InjectorRFKnob,
+    LinacKnob,
+    RFModuleKnob,
+    TDSKnob,
+)
 from .sascha import read_sascha, write_sascha
 
 
-def load_setpoints(path):
-    """Load a setpoints file. Shorthand for :meth:`MachineSetpoints.from_yaml`."""
-    return MachineSetpoints.from_yaml(path)
+def load_setpoints(path, *overlays, cell=None):
+    """Load a YAML or control-room baseline followed by any number of overlays."""
+    return MachineSetpoints.from_yaml(path, *overlays, cell=cell)
 
 
 __all__ = [
@@ -36,6 +43,8 @@ __all__ = [
     "Knobs",
     "LinacKnob",
     "MachineSetpoints",
+    "RFModuleKnob",
+    "TDSKnob",
     "load_setpoints",
     "read_sascha",
     "write_sascha",
