@@ -39,7 +39,9 @@ quads_to_change = [i1.qi_60_i1, i1.qi_61_i1, i1d.qi_63_i1d]
 for i, q in enumerate(quads_to_change):
     q.k1 = DDx[1.197][i]
 
-lat = MagneticLattice(i1.cell + i1d.cell, start=i1.ocelot_start, stop=i1d.otrc_64_i1d)
+stop = i1d.otrc_64_i1d
+stop = i1.ensub_62_i1
+lat = MagneticLattice(i1.cell + i1d.cell, start=i1.ocelot_start, stop=stop)
 
 # TRACKING with collective effects
 navi = Navigator(lat, unit_step=0.01)
@@ -85,7 +87,7 @@ navi.add_physics_proc(sc2, i1.a1_1_stop, i1.bl_48i_i1)
 navi.add_physics_proc(sc3, i1.qi_50_i1, i1.ensub_62_i1)
 # wakes
 navi.add_physics_proc(wake, i1.c_a1_1_1_i1, i1.a1_sim_stop)
-navi.add_physics_proc(wake_ah1, i1.c3_ah1_1_1_i1, i1.ah_stop)
+navi.add_physics_proc(wake_ah1, i1.c3_ah1_1_1_i1, i1.enac_44_i1)
 navi.add_physics_proc(wake_tds, i1.i1_tds_start, i1.i1_tds_stop)
 # ibs, optional
 # navi.add_physics_proc(ibs, i1_track.start_ocelot, lat.sequence[-1])
