@@ -10,7 +10,7 @@ from euxfel import sequences
 from euxfel.conversion import longlist_to_ocelot
 
 
-@pytest.mark.parametrize("release", ["2024.07.04", "2026.01.21"])
+@pytest.mark.parametrize("release", ["2024.07.04", "2026.01.21", "2026.02.13"])
 def test_convert_sase2_branch_rotations(release, tmp_path):
     source = files("euxfel.longlists") / f"conversion-config-{release}.yaml"
     config = yaml.safe_load(source.read_text())

@@ -75,7 +75,7 @@ supply IDs written.
 
 ```
 writer:
-  write_types_power_supplies: ["Quadrupole", "Sextupole", "Octupole", "Cavity", "RBend", "SBend"]
+  write_types_power_supplies: ["Quadrupole", "XYQuadrupole", "Sextupole", "Octupole", "Cavity", "TDCavity", "RBend", "SBend"]
 ```
 
 ### Rows

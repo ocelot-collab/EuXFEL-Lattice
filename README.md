@@ -1,3 +1,11 @@
+
+> [!TIP]
+> ### 👉 [Click here to go to the lattice files](src/euxfel/subsequences)
+>
+> These live within the [`src/euxfel/subsequences`](src/euxfel/subsequences) subdirectory.
+
+---
+
 [![Python Version from PEP 621 TOML](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Focelot-collab%2FEuXFEL-Lattice%2Frefs%2Fheads%2Fmain%2Fpyproject.toml&style=flat&logo=python)](https://www.python.org)
 [![Static Badge](https://img.shields.io/badge/10.1103%2FPhysRevAccelBeams.22.024401-purple?label=PRAB&link=https%3A%2F%2Fdoi.org%2F10.1103%2FPhysRevAccelBeams.22.024401)](https://doi.org/10.1103/PhysRevAccelBeams.22.024401)
 [![Static Badge](https://img.shields.io/badge/10.18429%2FJACoW--IPAC2017--WEPAB031-purple?label=IPAC&link=https%3A%2F%2Fdoi.org%2F10.18429%2FJACoW-IPAC2017-WEPAB031)](https://doi.org/10.18429/JACoW-IPAC2017-WEPAB031)
@@ -66,7 +74,7 @@ reproduces the archived T5D and TLD dump positions within 1 µm.
 The design notes say the kicked trajectory was calculated separately and
 used to set the slice bends. Before revising the fitted parameters, trace
 that calculation and verify the beam position and direction at each magnet
-entrance relative to its magnetic axis. [Extraction design notes, p. 6](NewModel_T1_TLD_Jan2025.pdf#page=6)
+entrance relative to its magnetic axis. [Extraction design notes, p. 6](docs-site/docs/NewModel_T1_TLD_Jan2025.pdf#page=6)
 
 ## Repository structure
 * src/euxfel - the main Python package for the Ocelot lattices and so on.

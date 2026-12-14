@@ -5,7 +5,7 @@ component_list: component_list_2024.07.04.xls
 
 
 writer:
-  write_types_power_supplies: ["Quadrupole", "XYQuadrupole", "Sextupole", "Octupole", "Cavity", "RBend", "SBend"]
+  write_types_power_supplies: ["Quadrupole", "XYQuadrupole", "Sextupole", "Octupole", "Cavity", "TDCavity", "RBend", "SBend"]
 
 rows:
   skip:

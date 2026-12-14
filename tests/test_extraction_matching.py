@@ -17,7 +17,7 @@ def betas_and_alphas(optics):
     return optics.beta_x, optics.alpha_x, optics.beta_y, optics.alpha_y
 
 
-@pytest.fixture(scope="module", params=["2026.01.21", "2024.07.04"])
+@pytest.fixture(scope="module", params=["2026.01.21", "2024.07.04", "2026.02.13"])
 def generated_sections(request, tmp_path_factory):
     release = request.param
     outdir = tmp_path_factory.mktemp(f"lattice-{release}")

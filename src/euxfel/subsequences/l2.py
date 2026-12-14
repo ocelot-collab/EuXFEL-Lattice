@@ -1385,3 +1385,7 @@ c_a5_4_5_l2.ps_id = "C.A5.L2"
 c_a5_4_6_l2.ps_id = "C.A5.L2"
 c_a5_4_7_l2.ps_id = "C.A5.L2"
 c_a5_4_8_l2.ps_id = "C.A5.L2"
+
+# TDCavity power supplies:
+tdsb_428_b2.ps_id = "TDSB.B2"
+tdsb_430_b2.ps_id = "TDSB.B2"

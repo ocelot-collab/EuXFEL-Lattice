@@ -1540,3 +1540,6 @@ c_a2_4_5_l1.ps_id = "C.A2.L1"
 c_a2_4_6_l1.ps_id = "C.A2.L1"
 c_a2_4_7_l1.ps_id = "C.A2.L1"
 c_a2_4_8_l1.ps_id = "C.A2.L1"
+
+# TDCavity power supplies:
+tdsb_208_b1.ps_id = "TDSB.B1"
