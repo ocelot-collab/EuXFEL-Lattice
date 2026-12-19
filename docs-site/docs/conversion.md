@@ -113,6 +113,18 @@ rows:
     GROUP: {}
 ```
 
+#### SASE3 alignment quadrupoles
+
+Each of SA3 cells 24–27 contains two `QP` permanent-magnet quadrupoles
+used only to align the UE90 helical undulator. During normal operation
+these magnets are unavailable for beam-based alignment or optics control.
+
+The dated configurations skip all eight magnets by name under
+`rows.skip.NAME1`. The converter absorbs each 0.1 m length into the
+adjacent drift, preserving the undulator positions and the powered `QA`
+quadrupoles. Neither the `QP.*.SA3` magnets nor the `QP.CELL*.SA3` supply
+IDs appear in the Ocelot lattice.
+
 ### Sections
 
 With `sections` header the modules themselves are defined.  The basic

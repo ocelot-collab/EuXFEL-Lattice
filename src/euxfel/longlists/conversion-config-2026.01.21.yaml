@@ -16,8 +16,17 @@ rows:
            ]
     CLASS: []
     GROUP: []
-    NAME1: ["CTBI.26.I1" # We omit this in order to make room for the ocelot_start marker @ 3.2m.
-            ]
+    NAME1:
+      - CTBI.26.I1  # Make room for the ocelot_start marker at 3.2 m.
+      # These permanent quadrupoles are used only to align the SA3 helical undulators.
+      - QP.2941.SA3
+      - QP.2943.SA3
+      - QP.2945.SA3
+      - QP.2947.SA3
+      - QP.2948.SA3
+      - QP.2951.SA3
+      - QP.2952.SA3
+      - QP.2954.SA3
 
   keep:
     NAME1: []
